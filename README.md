@@ -80,7 +80,7 @@ released: 0 booked, 0 stranded
 ## Tests
 
 ```sh
-node --test 'coordinator/*.test.mjs' 'ui/*.test.mjs' 'scripts/*.test.mjs' 'sites/request.test.mjs'
+node --test 'coordinator/*.test.mjs' 'ui/*.test.mjs' 'scripts/*.test.mjs' 'sites/request.test.mjs' 'video/*.test.mjs'
 node sites/e2e.test.mjs
 ```
 
