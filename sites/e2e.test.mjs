@@ -493,6 +493,9 @@ for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]
       held.times.clinic.join() === "2027-01-12 14:00,2027-01-12 10:00" && held.times.interpreter.join() === "2027-01-12 14:00,2027-01-12 10:00" && held.times.ride.join() === "2027-01-12 13:30,2027-01-12 09:30" &&
       (await page.eval(tally)) === "0,0",
     held);
+  const oldTimes = await page.eval("[...document.querySelectorAll('booking-card')].map(c => { const old = c.shadowRoot.querySelector('.previous'); return old && old.getBoundingClientRect().width > 0 ? old.textContent : null; })");
+  check(label + ": each card also shows the time it had before",
+    oldTimes.join() === "Previous time 2027-01-12 10:00,Previous time 2027-01-12 10:00,Previous time 2027-01-12 09:30", oldTimes);
   await approve(page);
   await page.waitFor("window.__planner.last?.outcome === 'confirmed'", 20000);
   const end = { looks: await page.eval(look), tally: await page.eval(tally), text: await page.eval(resultText), partners: await fromPartners(frames, holdStates) };
