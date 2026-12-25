@@ -570,3 +570,58 @@ test("review 6: onEvent receives live partner state changes", async () => {
   assert.ok(seen.includes("clinic:released"));
   assert.ok(seen.includes("ride:released"));
 });
+
+test("only a clear yes approves: a dismissed prompt books nothing", async () => {
+  for (const answer of [undefined, null, "no", 0]) {
+    const clock = fakeClock();
+    const ps = [custom("clinic"), custom("ride")];
+    const pending = coordinate(ps, { clock, timeoutMs: 40, beforeConfirm: async () => answer });
+    await clock.advance(200);
+    const r = await pending;
+    assert.equal(r.outcome, "declined", String(answer));
+    for (const p of ps) assert.equal(count(p, "confirm"), 0);
+  }
+});
+
+// The ride cancels while the clinic's confirm is on its way. This clinic answers "released"
+// to any release, so only leaving it alone gives an honest result.
+async function cancelDuringConfirm(confirmClinic) {
+  const clock = fakeClock();
+  const clinic = custom("clinic", { confirm: (call) => confirmClinic(call, clock) });
+  const interpreter = custom("interpreter");
+  const ride = custom("ride", {
+    hold: (call) => {
+      call.reply({ status: "held", holdId: "ride-h" });
+      clock.setTimeout(() => call.reply({ status: "refused" }), 10);
+    },
+  });
+  const pending = coordinate([clinic, interpreter, ride], { clock, timeoutMs: 40, retries: 1 });
+  await clock.advance(400);
+  return { r: await pending, clinic, interpreter, ride };
+}
+
+test("a cancel during a confirm waits for that confirm and reports the booking", async () => {
+  const { r, clinic, interpreter, ride } = await cancelDuringConfirm((call, clock) =>
+    clock.setTimeout(() => call.reply({ status: "confirmed" }), 30));
+  assert.equal(r.outcome, "unknown");
+  assert.deepEqual(r.bookedIds, ["clinic"]);
+  assert.deepEqual(states(r), { clinic: "confirmed", interpreter: "released", ride: "cancelled" });
+  assert.equal(count(clinic, "release"), 0);
+  assert.equal(count(interpreter, "confirm") + count(ride, "confirm"), 0);
+});
+
+test("a cancel during a confirm that then clearly fails releases that partner too", async () => {
+  const { r, clinic } = await cancelDuringConfirm((call, clock) =>
+    clock.setTimeout(() => call.reply({ status: "failed" }), 30));
+  assert.equal(r.outcome, "released");
+  assert.equal(r.booked, 0);
+  assert.equal(states(r).clinic, "released");
+  assert.equal(count(clinic, "release"), 1);
+});
+
+test("a cancel during an unanswered confirm does not ask again and ends unknown", async () => {
+  const { r, clinic } = await cancelDuringConfirm(() => {});
+  assert.equal(r.outcome, "unknown");
+  assert.deepEqual(r.unknownIds, ["clinic"]);
+  assert.equal(count(clinic, "confirm"), 1);
+});

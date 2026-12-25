@@ -17,7 +17,9 @@
 //   hold:    { status: "held", holdId, expiresAt? } | { status: "refused" }
 //            A held partner may later reply { status: "refused" } to cancel.
 //   confirm: { status: "confirmed" } | { status: "failed" }   (failed means not booked)
-//   release: { status: "released" }
+//   release: { status: "released" }   (never for a booking that was already confirmed)
+// A partner's holds must expire by themselves. If every reply to a hold is lost, its id is
+// unknown here, so it cannot be released.
 // A thrown error, a missing reply, or any other reply counts as no answer. Only a valid
 // reply stops the attempt timer.
 //
@@ -25,7 +27,7 @@
 //   request, planId, timeoutMs, retries, clock
 //   confirmOrder    partner ids, hardest to replace first; default is the given order
 //   beforeConfirm   async (plan) => boolean; user approval before the first confirm.
-//                   false declines. Omitted means approved.
+//                   Only true approves. Anything else declines. Omitted means approved.
 //   expiryMarginMs  do not confirm a hold that expires within this margin
 //   onEvent         (event) => void, called for every event as it happens
 //
@@ -34,7 +36,7 @@
 // Plan outcomes:
 //   confirmed  every partner confirmed
 //   released   nothing booked, and every hold taken is released or cancelled
-//   declined   beforeConfirm returned false; holds released
+//   declined   beforeConfirm did not return true; holds released
 //   unknown    something is booked but not all, a confirm did not clearly succeed, or a
 //              hold could not be released
 
@@ -136,7 +138,10 @@ export function coordinate(partners, options = {}) {
         rec.timedOut = true;
         if (rec.answered || answered) return;
         emit(part, action + "_timeout", "attempt " + attempt);
-        const stopRetry = action === "hold" && (phase === "done" || part.holdAnswered);
+        // After a stop, another confirm could book a partner that the plan no longer wants.
+        const stopRetry =
+          (action === "hold" && (phase === "done" || part.holdAnswered)) ||
+          (action === "confirm" && phase === "done");
         if (attempts <= retries && !stopRetry) attemptOnce();
         else if (!answered) onGiveUp();
       }, timeoutMs);
@@ -226,8 +231,8 @@ export function coordinate(partners, options = {}) {
     if (part.holdId != null && part.holds.get(part.holdId) === "held") releaseHold(part, part.holdId);
   }
 
-  // Stops the plan before or during confirming. Releases every hold that is still open
-  // and was not confirmed or left unknown.
+  // Stops the plan before or during confirming. Releases every open hold, except that of a
+  // partner whose confirm is on its way: it may already be booked, so its answer decides.
   function stop(why) {
     if (phase === "done") return;
     phase = "done";
@@ -235,7 +240,7 @@ export function coordinate(partners, options = {}) {
     batching = true;
     emit(null, "stop", why);
     for (const p of parts) {
-      if (p.state === "held") releaseIfOpen(p);
+      if (p.state === "held" && !p.confirmSent) releaseIfOpen(p);
     }
     batching = false;
     update();
@@ -301,7 +306,7 @@ export function coordinate(partners, options = {}) {
     let ok = true;
     if (beforeConfirm) {
       try {
-        ok = (await beforeConfirm(snapshot())) !== false;
+        ok = (await beforeConfirm(snapshot())) === true;
       } catch (err) {
         ok = false;
         emit(null, "before_confirm_error", String(err?.message ?? err));
@@ -387,6 +392,7 @@ export function coordinate(partners, options = {}) {
       part.state = "held"; // still holds; released below unless booked elsewhere
     }
     if (phase !== "confirming") {
+      if (clear) releaseIfOpen(part);
       update();
       return;
     }
@@ -441,6 +447,7 @@ export function coordinate(partners, options = {}) {
     // After a stop, a partner still pending may yet answer with a hold; wait for its
     // answer or its timeout.
     if (parts.some((p) => p.state === "pending" && p.holdStarted)) return;
+    if (parts.some((p) => p.confirmSent && p.state === "held" && p.holds.get(p.holdId) === "held")) return;
     if (!resultSent) {
       resultSent = true;
       const snap = snapshot();
