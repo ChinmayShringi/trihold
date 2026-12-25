@@ -1,4 +1,4 @@
-# All or none planner assistant. Source of truth for all_or_none_planner.network.json.
+# Trihold assistant. Source of truth for all_or_none_planner.network.json.
 # Built with the agentify-website skill's build_network.mjs from cognizant-ai-labs/agentic-web at 183e406.
 {
     "metadata": {
@@ -22,7 +22,7 @@
 
     "commondefs": {
         "replacement_strings": {
-            "site_name": "All or none planner",
+            "site_name": "Trihold",
 
             "grounding_rules": """
 Facts come only from website_* tool results and from this conversation.
