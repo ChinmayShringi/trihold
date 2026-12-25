@@ -2,7 +2,7 @@
 // Starts the five local servers and Chrome itself, and stops them at the end.
 // Usage: node sites/e2e.test.mjs
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -655,6 +655,97 @@ for (const reduced of [false, true]) part(async () => {
       opened.scrollWidth <= width && opened.logScrollsInside, { scrollWidth: opened.scrollWidth, logScrollsInside: opened.logScrollsInside });
     await page.close();
   }
+});
+
+// 18. Trihold name on the planner and the booking cards, and the partner hold card on a phone.
+part(async () => {
+  const read = (rel) => readFileSync(path.join(import.meta.dirname, "..", rel), "utf8");
+  const planner = read("sites/planner/index.html");
+  const ui = read("ui/index.html");
+  const tag = (html, re) => (html.match(re) || [])[1];
+  const meta = (html, key) => tag(html, new RegExp('<meta (?:property|name)="' + key + '" content="([^"]*)"'));
+  const plannerTitles = [tag(planner, /<title>([^<]*)<\/title>/), meta(planner, "og:title"), meta(planner, "twitter:title")];
+  const plannerDescriptions = [meta(planner, "description"), meta(planner, "og:description"), meta(planner, "twitter:description")];
+  check("planner page: title, heading and og/twitter titles name Trihold",
+    plannerTitles.every((t) => t === "Trihold: Synthetic planner") && tag(planner, /<h1>([^<]*)<\/h1>/) === "Trihold planner",
+    { plannerTitles, h1: tag(planner, /<h1>([^<]*)<\/h1>/) });
+  check("planner page: descriptions name Trihold and keep 'Synthetic demo.'",
+    plannerDescriptions.every((d) => d && d.includes("Trihold") && d.includes("Synthetic demo.")), plannerDescriptions);
+  const uiTitles = [tag(ui, /<title>([^<]*)<\/title>/), meta(ui, "og:title"), meta(ui, "twitter:title")];
+  const uiDescriptions = [meta(ui, "description"), meta(ui, "og:description"), meta(ui, "twitter:description")];
+  check("booking cards page: title and og/twitter titles name Trihold, eyebrow is TRIHOLD, heading unchanged",
+    uiTitles.every((t) => t === "Trihold: One visit, three bookings, all or none") &&
+      tag(ui, /<p class="eyebrow">([^<]*)<\/p>/) === "TRIHOLD" &&
+      tag(ui, /<h1>([^<]*)<\/h1>/) === "One visit, three bookings, all or none" &&
+      uiDescriptions.every((d) => d && d.includes("Trihold")),
+    { uiTitles, eyebrow: tag(ui, /<p class="eyebrow">([^<]*)<\/p>/), h1: tag(ui, /<h1>([^<]*)<\/h1>/) });
+  check("no old product name is left in the planner or booking cards page markup",
+    !/all or none planner/i.test(planner) && !/all or none:/i.test(ui) && !/>All or None</.test(ui));
+  check("internal ids keep their names: planner files and the partner message channel",
+    existsSync(path.join(import.meta.dirname, "planner", "all_or_none_planner.hocon")) &&
+      existsSync(path.join(import.meta.dirname, "planner", "all_or_none_planner.network.json")) &&
+      ["clinic", "interpreter", "ride"].every((p) => read("sites/" + p + "/partner.js").includes('message.channel !== "all-or-none"')));
+  const hosted = /robots|sitemap|canonical|application\/ld\+json/i;
+  check("no robots, sitemap, canonical or JSON-LD added to the planner or booking cards page", !hosted.test(planner) && !hosted.test(ui));
+});
+
+// Words split across lines: a text node whose characters of one word sit on different lines.
+const splitWords = `(() => {
+  const bad = [];
+  for (const cell of document.querySelectorAll("#holds th, #holds td")) {
+    if (!cell.getClientRects().length) continue;
+    const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const text = node.textContent;
+      let wordTop = null;
+      for (let i = 0; i < text.length; i++) {
+        if (/\\s/.test(text[i])) { wordTop = null; continue; }
+        const range = document.createRange();
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const top = Math.round(range.getBoundingClientRect().top);
+        if (wordTop !== null && Math.abs(top - wordTop) > 2) bad.push(cell.textContent.trim());
+        wordTop = top;
+      }
+    }
+  }
+  const button = document.querySelector("#holds tbody button");
+  const row = button && button.closest("tr");
+  const b = button && button.getBoundingClientRect();
+  const r = row && row.getBoundingClientRect();
+  return {
+    split: [...new Set(bad)],
+    innerHeight,
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth,
+    button: b ? { text: button.textContent, top: b.top, bottom: b.bottom } : null,
+    row: r ? { top: r.top, bottom: r.bottom } : null,
+    headersShown: [...document.querySelectorAll("#holds th")].filter((th) => th.textContent.trim() && th.getClientRects().length).length,
+  };
+})()`;
+
+part(async () => {
+  const page = await open(PATHS);
+  await viewport(page, 390, 844, false);
+  await page.eval("document.getElementById('start').click()");
+  await page.waitFor(cardShown);
+  await approve(page);
+  await page.waitFor(cardTitle + ".startsWith('Confirm')", 20000);
+  await page.eval("document.querySelector('details.partner-pages').open = true");
+  await sleep(500);
+  for (const p of ["clinic", "interpreter", "ride"]) {
+    const f = await partnerFrame(page, p);
+    const m = await inFrame(f, splitWords);
+    const detail = m && { frameHeight: m.innerHeight, buttonBottom: m.button && r1(m.button.bottom), rowBottom: m.row && r1(m.row.bottom), split: m.split, headersShown: m.headersShown };
+    check("390x844 " + p + ": no header or cell word breaks across lines in the partner frame",
+      !!m && m.split.length === 0 && m.headersShown === 4 && m.scrollWidth <= m.innerWidth, detail);
+    check("390x844 " + p + ": the held row and its Cancel button fit inside the 258px partner frame",
+      !!m && !!m.button && m.button.text.startsWith("Cancel") && m.innerHeight <= 258 &&
+        m.row.top >= 0 && m.row.bottom <= m.innerHeight && m.button.top >= 0 && m.button.bottom <= m.innerHeight,
+      detail);
+  }
+  await page.close();
 });
 
 for (const [index, run] of parts.entries()) {
