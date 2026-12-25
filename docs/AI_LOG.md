@@ -24,3 +24,4 @@
 | 2026-12-25 | Grok Bot | Cards and counter for plans with one or two services, from `docs/tasks/trihold-partial-plans.md` |
 | 2026-12-25 | Claude Code | Made the request box decide the plan, gave the assistant one action that only fills in a request, stopped a timer that outlived a plan, and wrote the README and the example, from `docs/tasks/agentic-web-request-decides.md` |
 | 2026-12-25 | Claude Code | Fixed what a second review found: double answers, unsafe builds and one untrue sentence, from `docs/tasks/agentic-web-review-findings.md` |
+| 2026-12-25 | Grok Bot | The recording takes any address and checks every frame, from `docs/tasks/trihold-record-base-url.md`; reviewed and tested on macOS by Claude Code |
