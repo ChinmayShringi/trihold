@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "synthetic_ride",
+      "front_man": "synthetic_ride_assistant",
+      "aliases": [
+        "synthetic_ride",
+        "synthetic_ride_assistant"
+      ],
+      "url": "synthetic_ride"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

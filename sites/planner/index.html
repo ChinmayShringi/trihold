@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>All or none planner</title>
+    <link rel="stylesheet" href="./styles.css">
+    <link rel="stylesheet" href="/ui/styles.css">
+    <script type="module" src="/ui/replay.mjs"></script>
+    <script type="module" src="./site.js"></script>
+    <script type="module" src="./planner.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>All or none planner</h1>
+      <p>Synthetic demo. Plans a clinic visit, a sign language interpreter and an accessible ride together. All three are held first, and confirmed only when all are held and you approve. If one drops out, the others are released.</p>
+      <label for="request">What do you need?</label>
+      <input id="request" value="Clinic visit with a sign language interpreter and an accessible ride">
+      <button id="start" type="button">Plan</button>
+      <section id="approval" hidden aria-labelledby="approval-title">
+        <h2 id="approval-title"></h2>
+        <p id="approval-note"></p>
+        <table>
+          <thead><tr><th>Partner</th><th>Address</th><th>Purpose</th><th>Slot</th></tr></thead>
+          <tbody id="approval-rows"></tbody>
+        </table>
+        <button id="approve" type="button">Approve</button>
+        <button id="decline" type="button">Decline</button>
+      </section>
+      <section id="cards" class="cards" aria-label="Booking cards" tabindex="-1">
+        <booking-card partner="clinic" kind="Clinic" name="Clinic visit" place="Synthetic clinic"></booking-card>
+        <booking-card partner="interpreter" kind="Interpreter" name="Sign language interpreter" place="Synthetic interpreter agency"></booking-card>
+        <booking-card partner="ride" kind="Ride" name="Accessible ride" place="Synthetic accessible ride service"></booking-card>
+      </section>
+      <booking-counter aria-label="Booking counter"></booking-counter>
+      <div hidden aria-hidden="true">
+        <select id="scenario"></select>
+        <button id="play" type="button"></button>
+        <button id="step" type="button"></button>
+        <button id="restart" type="button"></button>
+        <span id="plan-label"></span>
+        <span id="progress"></span>
+      </div>
+      <p id="result" role="status"></p>
+      <pre id="log"></pre>
+      <div id="frames" hidden></div>
+      <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+        <h2 id="assistant-heading">Ask the planner</h2>
+        <p>The assistant can read this plan's synthetic partner list and explain a result.</p>
+        <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. The assistant only reads and explains. It does not hold, confirm or release anything.</p>
+        <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div class="assistant-tools">
+            <div data-ns-slot="agents"></div>
+            <details class="assistant-settings">
+              <summary>AI model settings</summary>
+              <div data-ns-slot="settings"></div>
+            </details>
+          </div>
+          <div data-ns-slot="chat"></div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

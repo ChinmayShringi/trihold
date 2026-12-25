@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "name": "synthetic_clinic"
+    }
+  ],
+  "actions": {
+    "version": 1
+  }
+}

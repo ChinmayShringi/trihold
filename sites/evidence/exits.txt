@@ -1,0 +1,13 @@
+planner standard exit 1
+planner scripted-only exit 0
+clinic standard exit 1
+clinic scripted-only exit 0
+interpreter standard exit 1
+interpreter scripted-only exit 0
+ride standard exit 1
+ride scripted-only exit 0
+planner origins scripted-only exit 0
+clinic origins scripted-only exit 0
+interpreter origins scripted-only exit 0
+ride origins scripted-only exit 0
+ALLDONE

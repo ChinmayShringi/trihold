@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Synthetic accessible ride service</title>
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./site.js"></script>
+    <script type="module" src="./partner.js"></script>
+  </head>
+  <body data-partner="ride">
+    <main>
+      <h1>Synthetic accessible ride service</h1>
+      <p>Mock data only. A planner may hold, confirm or release a slot here after its user approves. Holds expire by themselves. A confirmed booking is never released.</p>
+      <table id="holds">
+        <thead><tr><th>Hold</th><th>Slot</th><th>State</th><th>Expires</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+        <h2 id="assistant-heading">Ask Synthetic accessible ride service</h2>
+        <p>The assistant can read this site's synthetic slots and holds.</p>
+        <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. The assistant only reads and explains. It does not hold, confirm or release anything.</p>
+        <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div class="assistant-tools">
+            <div data-ns-slot="agents"></div>
+            <details class="assistant-settings">
+              <summary>AI model settings</summary>
+              <div data-ns-slot="settings"></div>
+            </details>
+          </div>
+          <div data-ns-slot="chat"></div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

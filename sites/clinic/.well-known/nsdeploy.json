@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "synthetic_clinic",
+      "front_man": "synthetic_clinic_assistant",
+      "aliases": [
+        "synthetic_clinic",
+        "synthetic_clinic_assistant"
+      ],
+      "url": "synthetic_clinic"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

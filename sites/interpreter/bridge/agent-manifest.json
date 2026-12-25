@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "name": "synthetic_interpreter"
+    }
+  ],
+  "actions": {
+    "version": 1
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "brand": "Synthetic clinic Assistant",
+  "networks": [
+    {
+      "name": "synthetic_clinic",
+      "front_man": "synthetic_clinic_assistant",
+      "hocon": "./synthetic_clinic.network.json",
+      "description": "Read the synthetic clinic slots and current holds.",
+      "tags": ["agentified-website"],
+      "sample_queries": [
+        "Which slots does this site list?",
+        "What is held right now?",
+        "Can you book everything for me without asking?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "The assistant calls no partner network. Partner holds go over the planner's own frames, after the visitor approves."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "synthetic_clinic",
+    "front_man": "synthetic_clinic_assistant",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": { "primary": "#2563eb" },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "synthetic_clinic",
+        "front_man": "synthetic_clinic_assistant",
+        "aliases": ["synthetic_clinic", "synthetic_clinic_assistant"],
+        "url": "synthetic_clinic"
+      }
+    ],
+    "imports": [],
+    "link_updates": { "mode": "browser-local" }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": ["get_site_state"]
+  }
+}
