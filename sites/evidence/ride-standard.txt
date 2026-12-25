@@ -12,18 +12,9 @@ Page check:   model request 4 from synthetic_ride_assistant (2 tools); the check
 Page check: turn B ended: the page showed the answer.
 Page check: the real request, visit 1 of up to 3. A stand-in key goes into the page. CONFORMANCE_OTARI_API_KEY is not set, so a request to Otari will be skipped.
 Page check: the real request's message sent: "Hello. Please reply in one short sentence." Waiting for the page (up to 2 minutes).
-Page check: the real request's turn ended: the page sent no model request.
-Page check:   no real request was sent in this visit.
-Page check: waiting 30 seconds before the real request again.
-Page check: the real request, visit 2 of up to 3. A stand-in key goes into the page. CONFORMANCE_OTARI_API_KEY is not set, so a request to Otari will be skipped.
-Page check: the real request's message sent: "Hello. Please reply in one short sentence." Waiting for the page (up to 2 minutes).
-Page check: the real request's turn ended: the page sent no model request.
-Page check:   no real request was sent in this visit.
-Page check: waiting 60 seconds before the real request again.
-Page check: the real request, visit 3 of up to 3. A stand-in key goes into the page. CONFORMANCE_OTARI_API_KEY is not set, so a request to Otari will be skipped.
-Page check: the real request's message sent: "Hello. Please reply in one short sentence." Waiting for the page (up to 2 minutes).
-Page check: the real request's turn ended: the page sent no model request.
-Page check:   no real request was sent in this visit.
+Page check:   model request 1 from synthetic_ride_assistant (2 tools); the check's script answered: its final text.
+Page check: the real request's turn ended: the page showed the answer.
+Page check:   the page sent its request to api.otari.ai, model alibaba/qwen3.8-flash; the check skipped it, since CONFORMANCE_OTARI_API_KEY is not set.
 Conformance check, published files: http://127.0.0.1:8100/ride/
 Read: http://127.0.0.1:8100/ride/agent-manifest.json (200)
 Read: http://127.0.0.1:8100/ride/links.json (200)
@@ -77,14 +68,14 @@ PASS    F1 files.secrets: No API key in the public files (§4)
 PASS    R1 runtime.reference: How the reference runtime would run the network (not a spec rule)
           The reference runtime loads it and starts at the front agent.
 
-Page check: http://127.0.0.1:8100/ride/ (Chrome/157.0.8103.78, the reference layout)
+Page check: http://127.0.0.1:8100/ride/ (Chrome/159.0.8154.113, the reference layout)
 PASS    P1 page.runs: The page runs its published network on a model (§3, §6)
           The page made 4 model requests for api.otari.ai with the instructions of synthetic_ride_assistant, and it ran the tool the check asked for. The check's script stood in for the model.
           INFO: The check drove the page with the reference runtime's layout.
           INFO: The check typed its key in the AI model settings, as a visitor would.
           INFO: With --local-site, the site's own address on this computer stands for its published address.
 INFO    P2 page.model: A real model accepts the page's request (§3, §6)
-          The check couldn't make its one real model request: Otari didn't answer after 3 tries (its CORS preflight got no answer: net::ERR_TUNNEL_CONNECTION_FAILED). Try again later.
+          The check skipped the real model request, since CONFORMANCE_OTARI_API_KEY is not set, so it didn't confirm that Otari accepts the page's requests.
 PASS    P3 page.grounded: The agents call a grounded capability (§6)
           website_get_site_state was offered to synthetic_ride_assistant, called, and its result came back.
 INFO    P4 page.asks: The page asks before an action marked irreversible (§3.1)
@@ -94,4 +85,5 @@ PASS    P5 page.partner: The page asks before it contacts a partner (§3.2, §4)
 PASS    P6 page.key: The visitor's key goes only to the model router (§4)
           The check's key went only to the model router (api.otari.ai), and the page sent no provider a key of its own.
 
-Result: FAIL. Nothing failed, but the check couldn't make its one real model request: Otari didn't answer after 3 tries (its CORS preflight got no answer: net::ERR_TUNNEL_CONNECTION_FAILED). Try again later.
+Result: PASS. The files and the page meet the Stage 1 criteria. The check skipped the real model request (no key was set), so it didn't confirm that a real model accepts the page's requests.
+exit code: 0

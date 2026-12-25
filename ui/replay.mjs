@@ -143,7 +143,7 @@ const board = {
     const now = this.planNow();
     for (const p of PARTNERS) {
       const card = cards.get(p.id);
-      if (plan?.slots?.[p.id]) card.setAttribute("slot", plan.slots[p.id]);
+      if (hasReplay && plan?.slots?.[p.id]) card.setAttribute("slot", plan.slots[p.id]);
       card.update(this.model.partners[p.id], now);
     }
     counter.update(this.model, statusText(this.model));
@@ -170,12 +170,16 @@ $("#restart").addEventListener("click", () => {
 });
 $("#scenario").addEventListener("change", (e) => board.load(e.target.value));
 
+// A page that hides the replay buttons, such as the planner, shows live events only. There
+// neither a key nor the address may show sample bookings.
+const hasReplay = !$("#play").closest("[hidden]");
+
 // Keyboard: Space or K plays and pauses, Right arrow or N steps, R restarts, unless a
 // form control that uses those keys has focus.
 window.addEventListener("keydown", (e) => {
-  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (!hasReplay || e.altKey || e.ctrlKey || e.metaKey) return;
   const tag = document.activeElement?.tagName;
-  if (tag === "SELECT") return;
+  if (["SELECT", "INPUT", "TEXTAREA"].includes(tag)) return;
   const key = e.key.toLowerCase();
   if ((e.key === " " || key === "k") && tag !== "BUTTON") {
     e.preventDefault();
@@ -197,7 +201,7 @@ for (const s of scenarios) {
   select.append(o);
 }
 
-const params = new URLSearchParams(location.search);
+const params = new URLSearchParams(hasReplay ? location.search : "");
 const initial = params.get("scenario") ?? "demo";
 board.load(initial);
 if (scenarios.some((s) => s.id === initial)) select.value = initial;

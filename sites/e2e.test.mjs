@@ -1,10 +1,5 @@
 // End-to-end tests for the planner and the three partner sites, in headless Chrome.
-// Start the servers first:
-//   node sites/serve.mjs paths 8100
-//   node sites/serve.mjs site planner 8110
-//   node sites/serve.mjs site clinic 8111
-//   node sites/serve.mjs site interpreter 8112
-//   node sites/serve.mjs site ride 8113
+// Starts the five local servers and Chrome itself, and stops them at the end.
 // Usage: node sites/e2e.test.mjs
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync } from "node:fs";
@@ -25,6 +20,15 @@ function chromeBinary() {
   return existsSync(mac) ? mac : "google-chrome";
 }
 const chrome = spawn(chromeBinary(), ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "about:blank"], { stdio: "ignore" });
+
+const serve = path.join(import.meta.dirname, "serve.mjs");
+const servers = [["paths", "8100"], ["site", "planner", "8110"], ["site", "clinic", "8111"], ["site", "interpreter", "8112"], ["site", "ride", "8113"]]
+  .map((args) => spawn(process.execPath, [serve, ...args], { stdio: ["ignore", "pipe", "inherit"] }));
+process.on("exit", () => { for (const child of [chrome, ...servers]) child.kill(); });
+await Promise.all(servers.map((server) => new Promise((ready, reject) => {
+  server.stdout.once("data", ready);
+  server.once("exit", (code) => reject(new Error("a server did not start, is its port in use? exit " + code)));
+})));
 
 async function version() {
   for (let i = 0; i < 50; i++) {
@@ -309,6 +313,8 @@ for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]
   await page.waitFor(cardTitle + ".startsWith('Confirm')", 20000);
   const heldCards = await page.eval("[...document.querySelectorAll('booking-card')].map(c => c.shadowRoot.querySelector('.ticket').dataset.look + ':' + c.shadowRoot.querySelector('.count').textContent.trim())");
   const heldEvents = await page.eval("window.__plannerEvents.filter(e => e.event === 'held').map(e => typeof e.expiresAt + ':' + (e.expiresAt > Date.now()))");
+  const times = await page.eval("[...document.querySelectorAll('booking-card')].map(c => c.getAttribute('partner') + ' ' + c.shadowRoot.querySelector('.slot').textContent)");
+  check(label + ": each card shows the time from the partner list", times.length === 3 && times.every((s) => s.includes(s.startsWith("ride") ? "2027-01-12 09:30" : "2027-01-12 10:00")), { times });
   await approve(page);
   await page.waitFor("window.__planner.last !== null", 20000);
   const doneCards = await page.eval("[...document.querySelectorAll('booking-card')].map(c => c.shadowRoot.querySelector('.ticket').dataset.look)");
@@ -319,7 +325,80 @@ for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]
   await page.close();
 }
 
-chrome.kill();
+// 10. The Plan button cannot start a second plan while one is running.
+{
+  const page = await open(PATHS);
+  const canStart = "!document.getElementById('start').disabled";
+  await page.eval("document.getElementById('start').click()");
+  await page.waitFor(cardShown);
+  const asking = await page.eval(canStart);
+  await approve(page);
+  await page.waitFor(cardTitle + ".startsWith('Confirm')", 20000);
+  const confirming = await page.eval(canStart);
+  await page.eval("document.getElementById('start').click()");
+  await sleep(300);
+  const frames = await page.eval(framesOnPage);
+  const title = await page.eval(cardTitle);
+  check("Plan does nothing while a plan is running", !asking && !confirming && frames === 3 && title.startsWith("Confirm"), { asking, confirming, frames, title });
+  if (title.startsWith("Confirm")) {
+    await approve(page);
+    await page.waitFor("window.__planner.last !== null", 20000);
+    check("Plan works again after the plan ends", await page.eval(canStart));
+  }
+  await page.close();
+}
+
+// The board's sample replay has keyboard shortcuts. On the planner it must never show sample bookings.
+{
+  const looks = "[...document.querySelectorAll('booking-card')].map(c => c.shadowRoot.querySelector('.ticket').dataset.look).join()";
+  const pressAll = "for (const key of [' ', 'k', 'ArrowRight', 'n', 'n', 'n', 'n', 'n', 'n', 'r', 'n']) window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))";
+  const page = await open(PATHS + "?scenario=demo&events=9");
+  const before = await page.eval(looks);
+  check("the address cannot show sample bookings on the planner", before === "free,free,free", { before });
+  await page.eval(pressAll);
+  await sleep(1500);
+  const idle = await page.eval(looks);
+  await page.eval("(() => { const box = document.getElementById('request'); box.focus(); box.value = ''; })()");
+  for (const text of ["n", " ", "k"]) await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: text, text }, page.sessionId);
+  const typed = await page.eval("document.getElementById('request').value");
+  check("every key types into the request box", typed === "n k", { typed });
+  await page.eval("document.getElementById('start').click()");
+  await page.waitFor(cardShown);
+  await approve(page);
+  await page.waitFor(cardTitle + ".startsWith('Confirm')", 20000);
+  await page.eval(pressAll);
+  await sleep(300);
+  const live = await page.eval(looks);
+  check("key presses never show sample bookings on the planner", idle === before && live === "held,held,held", { before, idle, live });
+  await page.close();
+}
+
+// 11. When a partner cancels, the question about confirming goes away.
+{
+  const page = await planToConfirmCard(PATHS);
+  await approve(page);
+  await page.waitFor(cardTitle + ".startsWith('Confirm')", 20000);
+  const frame = await partnerFrame(page, "interpreter");
+  await inFrame(frame, "window.__partner.cancel(window.__partner.snapshot()[0].holdId)");
+  await page.waitFor("window.__planner.last !== null", 20000);
+  await sleep(200);
+  check("the confirm card closes when a partner cancels", !(await page.eval(cardShown)));
+
+  // A second plan on the same page starts from a clean board and books everything.
+  await page.eval("window.__planner.last = null; document.getElementById('start').click()");
+  await page.waitFor(cardShown);
+  const looks = await page.eval("[...document.querySelectorAll('booking-card')].map(c => c.shadowRoot.querySelector('.ticket').dataset.look)");
+  await approve(page);
+  await page.waitFor(cardTitle + ".startsWith('Confirm')", 20000);
+  await approve(page);
+  await page.waitFor("window.__planner.last !== null", 20000);
+  const last = await page.eval("(({outcome, booked, stranded}) => ({outcome, booked, stranded}))(window.__planner.last)");
+  const counter = await page.eval("document.querySelector('booking-counter').shadowRoot.textContent.replace(/\\s+/g, ' ').trim()");
+  const done = await page.eval("[...document.querySelectorAll('booking-card')].map(c => c.shadowRoot.querySelector('.ticket').dataset.look)");
+  check("a second plan starts clean and books all three", looks.every((l) => l === looks[0]) && last.booked === 3 && done.every((l) => l === "confirmed"), { looks, last, counter, done });
+  await page.close();
+}
+
 const failed = results.filter((r) => !r.ok).length;
 console.log(results.length + " checks, " + (results.length - failed) + " pass, " + failed + " fail");
 process.exit(failed ? 1 : 0);

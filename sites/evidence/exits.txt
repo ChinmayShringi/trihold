@@ -1,10 +1,11 @@
-planner standard exit 1
+Standard runs: macOS, 2026-12-24, no CONFORMANCE_OTARI_API_KEY, so the real model request was skipped.
+planner standard exit 0
 planner scripted-only exit 0
-clinic standard exit 1
+clinic standard exit 0
 clinic scripted-only exit 0
-interpreter standard exit 1
+interpreter standard exit 0
 interpreter scripted-only exit 0
-ride standard exit 1
+ride standard exit 0
 ride scripted-only exit 0
 planner origins scripted-only exit 0
 clinic origins scripted-only exit 0

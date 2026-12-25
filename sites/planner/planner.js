@@ -9,6 +9,7 @@ const frames = new Map(); // partner id -> { frame, origin, window, ready }
 const waiting = new Map(); // message id -> { partner, call }
 let nextId = 0;
 let list = null;
+let closeCard = null; // answers "no" to the question on screen, if there is one
 
 const $ = (id) => document.getElementById(id);
 
@@ -20,6 +21,7 @@ async function loadList() {
   if (list) return list;
   const response = await fetch("./partners.json", { cache: "no-store" });
   list = await response.json();
+  for (const p of list.partners) document.querySelector(`booking-card[partner="${p.id}"]`)?.setAttribute("slot", p.slot);
   return list;
 }
 
@@ -57,8 +59,10 @@ function showCard(kind, partners, urls) {
       $("approve").removeEventListener("click", yes);
       $("decline").removeEventListener("click", no);
       card.hidden = true;
+      closeCard = null;
       resolve(answer);
     };
+    closeCard = () => done(false);
     const yes = () => done(true);
     const no = () => done(false);
     $("approve").addEventListener("click", yes);
@@ -163,6 +167,7 @@ async function runPlan() {
       if (window.bookingBoard) window.bookingBoard.applyEvent(event);
     },
   });
+  closeCard?.(); // The plan can end while the confirm question waits, when a partner cancels.
   $("result").textContent = result.outcome + ": " + result.booked + " booked, " + result.stranded + " stranded";
   // Frames stay loaded after the plan ends, so the final partner states stay visible.
   // The next plan removes them before it asks to contact the partners again.
@@ -170,7 +175,22 @@ async function runPlan() {
   return result;
 }
 
-$("start").addEventListener("click", () => { runPlan(); });
+// One plan at a time. A second one would remove the frames that hold the first plan's
+// bookings, and one click on Approve could answer two questions.
+$("start").addEventListener("click", async () => {
+  $("start").disabled = true;
+  try {
+    await runPlan();
+  } catch (error) {
+    log(String(error?.stack ?? error));
+    $("result").textContent = "The plan stopped because of an error. Check the log below.";
+  } finally {
+    $("start").disabled = false;
+  }
+});
+
+// Show the planned times on the cards. This reads the planner's own file, not a partner.
+loadList().catch((error) => log("The partner list did not load: " + error.message));
 
 window.__plannerEvents = [];
 window.__planner = {

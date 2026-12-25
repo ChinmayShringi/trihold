@@ -115,6 +115,19 @@ node conformance/check_site.mjs http://127.0.0.1:<port>/ --local-site --scripted
 Logs: `sites/evidence/<site>-standard.txt`, `sites/evidence/<site>-scripted-only.txt`,
 `sites/evidence/<site>-origins-scripted-only.txt`, `sites/evidence/exits.txt`.
 
+## Review on macOS (Claude, 2026-12-24)
+
+- The standard check now passes on all four sites: "Result: PASS", exit 0. It skipped the
+  one real model request, because `CONFORMANCE_OTARI_API_KEY` was not set. So no run has
+  shown yet that a real model accepts the page's request. `sites/evidence/<site>-standard.txt`
+  and `exits.txt` hold these runs. The table above describes the earlier Linux runs.
+- `sites/e2e.test.mjs` starts its own servers and has 32 checks, all passing.
+- Fixed: Plan could start a second plan during the first and drop its bookings. The confirm
+  question stayed on screen after a partner cancelled. The board's replay keys blocked the
+  space bar and other letters in the request box and could show sample bookings, and so
+  could the address. The cards showed the sample's times instead of the plan's.
+- Open: the page layout. On a phone the page is 1272 px wide because of the raw log.
+
 ## Failed or not done
 
 - The standard `check_site.mjs` run does not PASS on this machine, for the network reason

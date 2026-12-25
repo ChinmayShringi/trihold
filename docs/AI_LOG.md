@@ -9,3 +9,5 @@
 | 2026-12-24 | Claude | Reviewed `coordinator/`, fixed approval and cancelling during a booking, added the random plan test |
 | 2026-12-24 | Grok Bot | Built `ui/` from the task prompt in `docs/tasks/agentic-web-ui.md` |
 | 2026-12-24 | Claude | Reviewed `ui/`, fixed the counter, the live countdown and a missing expiry event, added the test that compares cards with the coordinator |
+| 2026-12-24 | Grok Bot | Built the planner and three partner sites from the task prompt in `docs/tasks/agentic-web-sites.md` |
+| 2026-12-24 | Claude | Reviewed the sites on macOS, fixed a second plan dropping the first one's bookings, a stale confirm question and sample bookings on the live page, and reran the organizers' check |
