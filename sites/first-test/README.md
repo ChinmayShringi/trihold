@@ -1,6 +1,6 @@
 # First test
 
-Spike for the two parts of the first test in `BRIEF.md`. All partner data is synthetic.
+Spike for the two parts of the first test, run before anything else was built. All partner data is synthetic.
 Raw output is in `evidence/`, and the verdict is in `docs/tasks/agentic-web-spike.md`.
 
 ## Layout
