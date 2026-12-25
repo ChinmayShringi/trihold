@@ -1,0 +1,12 @@
+{
+  "brand": "Synthetic ride (first-test spike)",
+  "networks": [
+    {
+      "name": "ride_partner"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "bridge": "./bridge/action-bridge.html"
+  }
+}

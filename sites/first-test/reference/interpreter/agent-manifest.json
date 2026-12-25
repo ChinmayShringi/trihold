@@ -1,0 +1,12 @@
+{
+  "brand": "Synthetic interpreter (first-test spike)",
+  "networks": [
+    {
+      "name": "interpreter_partner"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "bridge": "./bridge/action-bridge.html"
+  }
+}

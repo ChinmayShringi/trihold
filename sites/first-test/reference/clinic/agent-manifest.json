@@ -1,0 +1,12 @@
+{
+  "brand": "Synthetic clinic (first-test spike)",
+  "networks": [
+    {
+      "name": "clinic_partner"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "bridge": "./bridge/action-bridge.html"
+  }
+}

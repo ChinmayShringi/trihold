@@ -1,0 +1,13 @@
+partners loaded: true
+partners loaded: hold@http://127.0.0.1:8090/clinic, confirm@http://127.0.0.1:8090/clinic, release@http://127.0.0.1:8090/clinic, hold@http://127.0.0.1:8090/interpreter, confirm@http://127.0.0.1:8090/interpreter, release@http://127.0.0.1:8090/interpreter, hold@http://127.0.0.1:8090/ride, confirm@http://127.0.0.1:8090/ride, release@http://127.0.0.1:8090/ride
+
+mode: serial open clicks: nogesture
+planner log:
+partners loaded: hold@http://127.0.0.1:8090/clinic, confirm@http://127.0.0.1:8090/clinic, release@http://127.0.0.1:8090/clinic, hold@http://127.0.0.1:8090/interpreter, confirm@http://127.0.0.1:8090/interpreter, release@http://127.0.0.1:8090/interpreter, hold@http://127.0.0.1:8090/ride, confirm@http://127.0.0.1:8090/ride, release@http://127.0.0.1:8090/ride
+
+results: null
+Open action site clicks: 50
+partner windows opened (new page targets): 1
+  window {"id":"626BFD5B7BC36A4DE4920E2FFB11CFF8","url":"about:blank","opener":null,"afterClicks":0} (not opened by the planner)
+windows opened by the planner: 0
+page targets before: 2 open at end: 2

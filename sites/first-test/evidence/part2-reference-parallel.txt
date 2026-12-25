@@ -1,0 +1,26 @@
+partners loaded: true
+partners loaded: hold@http://127.0.0.1:8090/clinic, confirm@http://127.0.0.1:8090/clinic, release@http://127.0.0.1:8090/clinic, hold@http://127.0.0.1:8090/interpreter, confirm@http://127.0.0.1:8090/interpreter, release@http://127.0.0.1:8090/interpreter, hold@http://127.0.0.1:8090/ride, confirm@http://127.0.0.1:8090/ride, release@http://127.0.0.1:8090/ride
+
+mode: parallel open clicks: gesture
+planner log:
+partners loaded: hold@http://127.0.0.1:8090/clinic, confirm@http://127.0.0.1:8090/clinic, release@http://127.0.0.1:8090/clinic, hold@http://127.0.0.1:8090/interpreter, confirm@http://127.0.0.1:8090/interpreter, release@http://127.0.0.1:8090/interpreter, hold@http://127.0.0.1:8090/ride, confirm@http://127.0.0.1:8090/ride, release@http://127.0.0.1:8090/ride
+ride hold: ok {"ok":true,"holdId":"ride-hold-1","state":"held"} (37 ms)
+interpreter hold: ok {"ok":true,"holdId":"interpreter-hold-1","state":"held"} (1895 ms)
+clinic hold: ok {"ok":true,"holdId":"clinic-hold-1","state":"held"} (3723 ms)
+ride confirm: ok {"ok":false,"reason":"no hold for this slot"} (1830 ms)
+interpreter confirm: ok {"ok":false,"reason":"no hold for this slot"} (3653 ms)
+clinic confirm: ok {"ok":false,"reason":"no hold for this slot"} (5484 ms)
+sequence done
+
+results: [{"partner":"clinic","name":"hold","ok":true,"value":{"ok":true,"holdId":"clinic-hold-1","state":"held"}},{"partner":"interpreter","name":"hold","ok":true,"value":{"ok":true,"holdId":"interpreter-hold-1","state":"held"}},{"partner":"ride","name":"hold","ok":true,"value":{"ok":true,"holdId":"ride-hold-1","state":"held"}},{"partner":"clinic","name":"confirm","ok":true,"value":{"ok":false,"reason":"no hold for this slot"}},{"partner":"interpreter","name":"confirm","ok":true,"value":{"ok":false,"reason":"no hold for this slot"}},{"partner":"ride","name":"confirm","ok":true,"value":{"ok":false,"reason":"no hold for this slot"}}]
+Open action site clicks: 6
+partner windows opened (new page targets): 7
+  window {"id":"132A798C93FAF42DE3D38B9E283DFD02","url":"about:blank","opener":null,"afterClicks":0} (not opened by the planner)
+  window {"id":"472CDFF4132358809DB1ED184F6F41F2","url":"","opener":"019566496ECFFBF7288F61E0B21BCDA7","afterClicks":1} (opened by the planner)
+  window {"id":"B8E79A5127415DC5D0B955F38FF0CBE6","url":"","opener":"019566496ECFFBF7288F61E0B21BCDA7","afterClicks":2} (opened by the planner)
+  window {"id":"C520AD8F75628EF1E7B964823D6E23CD","url":"","opener":"019566496ECFFBF7288F61E0B21BCDA7","afterClicks":3} (opened by the planner)
+  window {"id":"00A9045F506A2994C00258DA063E8477","url":"","opener":"019566496ECFFBF7288F61E0B21BCDA7","afterClicks":4} (opened by the planner)
+  window {"id":"87B3F390DB30FF19D00376194362738C","url":"","opener":"019566496ECFFBF7288F61E0B21BCDA7","afterClicks":5} (opened by the planner)
+  window {"id":"A21C981814A3149912A97C2F785E85B6","url":"","opener":"019566496ECFFBF7288F61E0B21BCDA7","afterClicks":6} (opened by the planner)
+windows opened by the planner: 6
+page targets before: 2 open at end: 2

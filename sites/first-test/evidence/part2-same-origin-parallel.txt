@@ -1,0 +1,20 @@
+partners loaded: true
+partner frames loaded: clinic, interpreter, ride
+
+mode: parallel open clicks: gesture
+planner log:
+partner frames loaded: clinic, interpreter, ride
+clinic hold: {"ok":true,"state":"held"}
+interpreter hold: {"ok":true,"state":"held"}
+ride hold: {"ok":true,"state":"held"}
+clinic confirm: {"ok":true,"state":"confirmed"}
+interpreter confirm: {"ok":true,"state":"confirmed"}
+ride confirm: {"ok":true,"state":"confirmed"}
+sequence done
+
+results: [{"partner":"clinic","action":"hold","result":{"ok":true,"state":"held"}},{"partner":"interpreter","action":"hold","result":{"ok":true,"state":"held"}},{"partner":"ride","action":"hold","result":{"ok":true,"state":"held"}},{"partner":"clinic","action":"confirm","result":{"ok":true,"state":"confirmed"}},{"partner":"interpreter","action":"confirm","result":{"ok":true,"state":"confirmed"}},{"partner":"ride","action":"confirm","result":{"ok":true,"state":"confirmed"}}]
+Open action site clicks: 0
+partner windows opened (new page targets): 1
+  window {"id":"C3C45ECEAAA49E0F9D08EC676C4137E8","url":"about:blank","opener":null,"afterClicks":0} (not opened by the planner)
+windows opened by the planner: 0
+page targets before: 2 open at end: 2
