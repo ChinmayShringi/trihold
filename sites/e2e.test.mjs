@@ -235,8 +235,10 @@ for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]
   for (const p of ["clinic", "interpreter", "ride"]) states[p] = await inFrame(frames[p], "window.__partner.snapshot().map(h => h.state)");
   await page.waitFor("window.__planner.last !== null", 20000);
   const last = await page.eval("(({outcome, booked, stranded, reason}) => ({outcome, booked, stranded, reason}))(window.__planner.last)");
+  // The first hold to run out makes the planner release the others, often before their own time is up.
+  const ends = Object.values(states).map((s) => s[0]);
   check("holds expire by themselves and the plan ends with nothing booked",
-    Object.values(states).every((s) => s[0] === "expired") && last.booked === 0 && last.stranded === 0 && last.outcome === "released",
+    ends.includes("expired") && ends.every((s) => s === "expired" || s === "released") && last.booked === 0 && last.stranded === 0 && last.outcome === "released",
     { states, last });
   await page.close();
 }
