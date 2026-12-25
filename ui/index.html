@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>All or None: booking cards</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="replay.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#cards">Skip to the booking cards</a>
+  <header class="top">
+    <p class="eyebrow">All or None</p>
+    <h1>One visit, three bookings, all or none</h1>
+    <p class="lede">A clinic visit, a sign language interpreter and an accessible ride are held first.
+      They are booked only when all three are held. If one drops out, the others are released.</p>
+  </header>
+
+  <main>
+    <section class="controls" aria-labelledby="replay-title">
+      <h2 id="replay-title">Replay</h2>
+      <div class="row">
+        <label for="scenario">Sample</label>
+        <select id="scenario"></select>
+        <button id="play" type="button" aria-pressed="false">Play</button>
+        <button id="step" type="button">Next event</button>
+        <button id="restart" type="button">Restart</button>
+      </div>
+      <p class="hint">Keyboard: Tab moves between controls, Enter or Space presses one.
+        Right arrow shows the next event, R restarts.</p>
+      <p class="meta"><span id="plan-label"></span> <span aria-hidden="true">|</span> <span id="progress"></span></p>
+    </section>
+
+    <section id="cards" class="cards" aria-label="Booking cards" tabindex="-1">
+      <booking-card partner="clinic" kind="Clinic" name="Clinic visit" place="Riverside Clinic"></booking-card>
+      <booking-card partner="interpreter" kind="Interpreter" name="Sign language interpreter" place="Hands Together Agency"></booking-card>
+      <booking-card partner="ride" kind="Ride" name="Accessible ride" place="Access Wheels"></booking-card>
+    </section>
+
+    <booking-counter aria-label="Booking counter"></booking-counter>
+
+    <section class="legend" aria-labelledby="legend-title">
+      <h2 id="legend-title">How to read a card</h2>
+      <ul>
+        <li><b>Free</b>: solid border, open circle. Not held yet.</li>
+        <li><b>Held</b>: dashed border, clock mark, countdown to when the hold ends.</li>
+        <li><b>Confirmed</b>: double border, check mark in a square. Booked.</li>
+        <li><b>Released</b>: dotted border, return arrow in a diamond, names struck through. Also used for Cancelled, Hold expired and Refused, each with its own label.</li>
+        <li><b>Unknown</b>: ridged border, striped background, warning triangle. May or may not be booked. Also used for No answer.</li>
+      </ul>
+      <p class="fine">Partner names, places and slots are synthetic mock data. The events were recorded
+        from <code>coordinator/</code> with mock partners by <code>ui/record-sample.mjs</code>.</p>
+    </section>
+  </main>
+</body>
+</html>

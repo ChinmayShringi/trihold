@@ -1,0 +1,216 @@
+// Page controller: replays a recorded scenario through the cards and the counter, and
+// offers a live mode where coordinator events can be pushed in with
+// window.bookingBoard.applyEvent(event).
+import "./components.mjs";
+import { scenarios } from "./sample-events.mjs";
+import { PARTNERS, initialModel, applyEvent, statusText } from "./model.mjs";
+
+const SPEED = 2; // replay milliseconds per plan millisecond
+const GAP_MS = 2500; // pause between the two plans of the demo, in replay milliseconds
+const TAIL_MS = 1500;
+const LEAD_MS = 1200;
+
+const $ = (s) => document.querySelector(s);
+const cards = new Map(PARTNERS.map((p) => [p.id, document.querySelector('booking-card[partner="' + p.id + '"]')]));
+const counter = document.querySelector("booking-counter");
+
+// Flatten a scenario into replay steps on one replay timeline.
+function timeline(scenario) {
+  const steps = [];
+  let offset = 0;
+  scenario.plans.forEach((plan, planIndex) => {
+    if (planIndex > 0) {
+      steps.push({ t: offset, planIndex, reset: true });
+      offset += GAP_MS;
+    }
+    for (const event of plan.events) steps.push({ t: offset + event.at * SPEED, planIndex, event });
+    const last = plan.events.length ? plan.events[plan.events.length - 1].at : 0;
+    offset += last * SPEED + TAIL_MS;
+  });
+  // Open on the free cards: the first events are at plan time 0, so shift everything
+  // later and begin with a short lead-in.
+  for (const step of steps) step.t += LEAD_MS;
+  return { steps, duration: offset + LEAD_MS };
+}
+
+const board = {
+  scenario: null,
+  steps: [],
+  duration: 0,
+  t: 0,
+  playing: false,
+  applied: 0,
+  planIndex: 0,
+  model: initialModel(),
+  live: false,
+  liveStart: null,
+
+  load(id) {
+    const scenario = scenarios.find((s) => s.id === id) ?? scenarios[0];
+    this.pause();
+    this.live = false;
+    this.scenario = scenario;
+    Object.assign(this, timeline(scenario));
+    this.seek(0);
+  },
+
+  // Rebuild the model from the start up to time t, so seeking backwards works. limit
+  // caps how many events are applied, for ?events=<n>.
+  seek(t, limit = Infinity) {
+    this.t = Math.max(0, Math.min(this.duration, t));
+    this.model = initialModel();
+    this.planIndex = 0;
+    this.applied = 0;
+    let events = 0;
+    for (const step of this.steps) {
+      if (step.t > this.t) break;
+      if (step.event && events >= limit) break;
+      if (step.event) events += 1;
+      if (step.reset) {
+        this.model = initialModel();
+        this.planIndex = step.planIndex;
+      } else {
+        this.model = applyEvent(this.model, step.event, this.scenario.plans[step.planIndex].expiresAt);
+      }
+      this.applied += 1;
+    }
+    this.draw();
+  },
+
+  step() {
+    this.pause();
+    const next = this.steps.find((s) => s.t > this.t);
+    this.seek(next ? next.t : this.duration);
+  },
+
+  play() {
+    if (this.live) return;
+    if (this.t >= this.duration) this.seek(0);
+    this.playing = true;
+    let last = performance.now();
+    const tick = (now) => {
+      if (!this.playing) return;
+      this.seek(this.t + (now - last));
+      last = now;
+      if (this.t >= this.duration) {
+        this.pause();
+        return;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    this.draw();
+  },
+
+  pause() {
+    this.playing = false;
+    if (this.scenario) this.draw();
+  },
+
+  // Live mode: forget the replay and apply coordinator events as they arrive.
+  applyEvent(event, expiresAt = null) {
+    if (!this.live) {
+      this.pause();
+      this.live = true;
+      this.model = initialModel();
+      this.liveStart = typeof event?.at === "number" ? event.at : null;
+    }
+    if (event && event.partner && event.state === "pending" && this.model.partners[event.partner]?.state !== "pending") {
+      this.model = initialModel();
+    }
+    this.model = applyEvent(this.model, event, expiresAt);
+    this.liveNow = typeof event?.at === "number" ? event.at : this.liveNow;
+    this.draw();
+  },
+
+  planNow() {
+    if (this.live) return this.liveNow ?? null;
+    // Replay time back to plan time within the current plan.
+    let start = LEAD_MS;
+    for (const step of this.steps) {
+      if (step.t > this.t) break;
+      if (step.reset) start = step.t + GAP_MS;
+    }
+    return (this.t - start) / SPEED;
+  },
+
+  draw() {
+    const plan = this.live ? null : this.scenario.plans[this.planIndex];
+    const now = this.planNow();
+    for (const p of PARTNERS) {
+      const card = cards.get(p.id);
+      if (plan?.slots?.[p.id]) card.setAttribute("slot", plan.slots[p.id]);
+      card.update(this.model.partners[p.id], now);
+    }
+    counter.update(this.model, statusText(this.model));
+    $("#plan-label").textContent = this.live ? "Live events" : plan.label;
+    $("#progress").textContent = this.live
+      ? "Live"
+      : "Event " + this.steps.slice(0, this.applied).filter((s) => s.event).length + " of " +
+        this.steps.filter((s) => s.event).length;
+    const play = $("#play");
+    play.textContent = this.playing ? "Pause" : this.t >= this.duration ? "Replay" : "Play";
+    play.setAttribute("aria-pressed", String(this.playing));
+    document.body.dataset.done = String(!this.live && this.t >= this.duration);
+  },
+};
+
+window.bookingBoard = board;
+
+$("#play").addEventListener("click", () => (board.playing ? board.pause() : board.play()));
+$("#step").addEventListener("click", () => board.step());
+$("#restart").addEventListener("click", () => {
+  board.pause();
+  board.seek(0);
+});
+$("#scenario").addEventListener("change", (e) => board.load(e.target.value));
+
+// Keyboard: Space or K plays and pauses, Right arrow or N steps, R restarts, unless a
+// form control that uses those keys has focus.
+window.addEventListener("keydown", (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  const tag = document.activeElement?.tagName;
+  if (tag === "SELECT") return;
+  const key = e.key.toLowerCase();
+  if ((e.key === " " || key === "k") && tag !== "BUTTON") {
+    e.preventDefault();
+    board.playing ? board.pause() : board.play();
+  } else if (e.key === "ArrowRight" || key === "n") {
+    e.preventDefault();
+    board.step();
+  } else if (key === "r") {
+    board.pause();
+    board.seek(0);
+  }
+});
+
+const select = document.getElementById("scenario");
+for (const s of scenarios) {
+  const o = document.createElement("option");
+  o.value = s.id;
+  o.textContent = s.title;
+  select.append(o);
+}
+
+const params = new URLSearchParams(location.search);
+const initial = params.get("scenario") ?? "demo";
+board.load(initial);
+if (scenarios.some((s) => s.id === initial)) select.value = initial;
+// For screenshots and review: ?at=<replay ms> jumps to a moment, ?events=<n> applies the
+// first n events of the scenario.
+if (params.has("at")) board.seek(Number(params.get("at")));
+if (params.has("events")) {
+  const n = Number(params.get("events"));
+  let seen = 0;
+  let target = 0;
+  for (const step of board.steps) {
+    if (!step.event) continue;
+    seen += 1;
+    if (seen === n) {
+      target = step.t;
+      break;
+    }
+  }
+  board.seek(n === 0 ? 0 : target, n);
+}
+document.body.dataset.ready = "true";

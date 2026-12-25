@@ -1,0 +1,84 @@
+:root {
+  --paper: #fffdf7;
+  --ink: #1d1b17;
+  --desk: #e7e0cf;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background:
+    linear-gradient(var(--desk), var(--desk)),
+    var(--desk);
+  color: var(--ink);
+  font: 16px/1.5 var(--sans);
+}
+.skip {
+  position: absolute; left: 8px; top: -60px; padding: 8px 12px;
+  background: var(--ink); color: var(--paper); z-index: 2;
+}
+.skip:focus { top: 8px; }
+.top, main { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+.top { padding-top: 28px; }
+.eyebrow {
+  margin: 0; font: 700 13px/1 var(--mono); letter-spacing: 0.18em; text-transform: uppercase;
+}
+h1 { margin: 8px 0 8px; font: 600 clamp(28px, 4.5vw, 44px)/1.08 var(--serif); max-width: 18ch; }
+.lede { margin: 0; max-width: 62ch; }
+main { display: grid; gap: 20px; padding-top: 22px; padding-bottom: 40px; }
+h2 { margin: 0 0 8px; font: 600 18px/1.2 var(--serif); }
+.controls {
+  padding: 14px 16px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: var(--paper);
+}
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+label { font-weight: 600; }
+select, button {
+  font: 600 15px/1 var(--sans);
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  padding: 10px 14px;
+  min-height: 44px;
+}
+button { cursor: pointer; box-shadow: 2px 2px 0 var(--ink); }
+button:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
+#play { background: var(--ink); color: var(--paper); }
+:focus-visible { outline: 3px solid #0b57d0; outline-offset: 3px; }
+.hint, .meta { margin: 8px 0 0; font-size: 14px; }
+.meta { font-family: var(--mono); }
+.cards { display: grid; gap: 16px; grid-template-columns: 1fr; }
+.cards:focus { outline: none; }
+@media (min-width: 860px) {
+  .cards { grid-template-columns: repeat(3, 1fr); }
+}
+.legend {
+  padding: 14px 16px;
+  border-top: 2px solid var(--ink);
+}
+.legend ul { margin: 0; padding-left: 20px; }
+.fine { font-size: 13px; opacity: 0.8; }
+code { font-family: var(--mono); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+  button:active { transform: none; }
+}
+
+/* Phone: the cards and the counter come first, so the result is on the first screen. */
+@media (max-width: 859px) {
+  .top { padding-top: 14px; }
+  h1 { font-size: 24px; margin: 4px 0; }
+  .lede { display: none; }
+  main { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; }
+  #cards { order: 1; }
+  booking-counter { order: 2; }
+  .controls { order: 3; padding: 10px 12px; }
+  .legend { order: 4; }
+  .cards { gap: 10px; }
+  .controls .hint { display: none; }
+}
