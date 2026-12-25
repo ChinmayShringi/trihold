@@ -722,6 +722,24 @@ const splitWords = `(() => {
     button: b ? { text: button.textContent, top: b.top, bottom: b.bottom } : null,
     row: r ? { top: r.top, bottom: r.bottom } : null,
     headersShown: [...document.querySelectorAll("#holds th")].filter((th) => th.textContent.trim() && th.getClientRects().length).length,
+    theadDisplay: getComputedStyle(document.querySelector("#holds thead")).display,
+    // Each value cell's own label, from its ::before, and whether the label sits left of the value on the same line.
+    labels: [...(row ? row.querySelectorAll("td") : [])].slice(0, 4).map((td) => {
+      const before = getComputedStyle(td, "::before");
+      const label = before.content.replace(/^["']|["']$/g, "");
+      const walker = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
+      let node, value = null;
+      while ((node = walker.nextNode())) if (node.textContent.trim()) { value = node; break; }
+      let beside = false;
+      if (value) {
+        const range = document.createRange();
+        range.selectNodeContents(value);
+        const v = range.getBoundingClientRect();
+        const c = td.getBoundingClientRect();
+        beside = v.left >= c.left + parseFloat(before.width) - 1 && Math.abs(v.top - c.top) < v.height;
+      }
+      return { label, shown: before.display !== "none" && label !== "none", beside };
+    }),
   };
 })()`;
 
@@ -737,9 +755,13 @@ part(async () => {
   for (const p of ["clinic", "interpreter", "ride"]) {
     const f = await partnerFrame(page, p);
     const m = await inFrame(f, splitWords);
-    const detail = m && { frameHeight: m.innerHeight, buttonBottom: m.button && r1(m.button.bottom), rowBottom: m.row && r1(m.row.bottom), split: m.split, headersShown: m.headersShown };
-    check("390x844 " + p + ": no header or cell word breaks across lines in the partner frame",
-      !!m && m.split.length === 0 && m.headersShown === 4 && m.scrollWidth <= m.innerWidth, detail);
+    const detail = m && { frameHeight: m.innerHeight, buttonBottom: m.button && r1(m.button.bottom), rowBottom: m.row && r1(m.row.bottom), split: m.split, headersShown: m.headersShown, theadDisplay: m.theadDisplay, labels: m.labels };
+    check("390x844 " + p + ": no cell word breaks across lines in the partner frame",
+      !!m && m.split.length === 0 && m.scrollWidth <= m.innerWidth, detail);
+    check("390x844 " + p + ": the header row is hidden and each value has its own label beside it",
+      !!m && m.theadDisplay === "none" && m.headersShown === 0 && m.labels.length === 4 &&
+        ["Hold", "Slot", "State", "Expires"].every((label, i) => m.labels[i].label === label && m.labels[i].shown && m.labels[i].beside),
+      detail);
     check("390x844 " + p + ": the held row and its Cancel button fit inside the 258px partner frame",
       !!m && !!m.button && m.button.text.startsWith("Cancel") && m.innerHeight <= 258 &&
         m.row.top >= 0 && m.row.bottom <= m.innerHeight && m.button.top >= 0 && m.button.bottom <= m.innerHeight,

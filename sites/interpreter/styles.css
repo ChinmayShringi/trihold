@@ -150,14 +150,12 @@ td button:hover { background: var(--fill); }
   /* Inside the planner's 258px-tall partner frame, the heading and intro take less
      room, and each hold is a compact card with its Cancel button beside it, so the
      whole hold and the button are visible without scrolling the frame. */
-  main { padding-top: 8px; }
+  main { padding: 8px 8px 32px; }
   h1 { font-size: 18px; line-height: 1.15; margin-bottom: 2px; }
   main > p { font-size: 12px; line-height: 1.3; margin: 2px 0 4px; }
   #holds { margin-top: 4px; }
-  #holds thead, #holds thead tr { display: block; }
-  #holds thead tr { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 4px 8px; }
-  #holds thead th { padding: 0; font-size: 12px; line-height: 1.25; white-space: nowrap; }
-  #holds thead th:empty { display: none; }
+  /* The header row is hidden, and each value carries its own label on the left. */
+  #holds thead { display: none; }
   #holds, #holds tbody { display: block; }
   #holds tbody tr {
     display: grid;
@@ -168,11 +166,24 @@ td button:hover { background: var(--fill); }
     font-size: 12px;
     line-height: 1.25;
   }
-  #holds tbody td { display: block; padding: 0; border: 0; font-size: 12px; line-height: 1.25; }
+  #holds tbody td { display: block; padding: 0; border: 0; font-size: 13px; line-height: 1.35; }
+  #holds tbody td:nth-child(1)::before { content: "Hold"; }
+  #holds tbody td:nth-child(2)::before { content: "Slot"; }
+  #holds tbody td:nth-child(3)::before { content: "State"; }
+  #holds tbody td:nth-child(4)::before { content: "Expires"; }
+  #holds tbody td:nth-child(-n+4)::before {
+    display: inline-block;
+    width: 58px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #52525B;
+  }
   #holds tbody td:nth-child(1) { grid-column: 1; grid-row: 1; }
   #holds tbody td:nth-child(2) { grid-column: 1; grid-row: 2; }
   #holds tbody td:nth-child(3) { grid-column: 1; grid-row: 3; }
   #holds tbody td:nth-child(4) { grid-column: 1; grid-row: 4; }
   #holds tbody td:nth-child(5) { grid-column: 2; grid-row: 1 / span 4; align-self: center; }
-  #holds td button { min-height: 32px; padding: 4px 10px; font-size: 12px; }
+  #holds td button { min-height: 32px; padding: 4px 6px; font-size: 12px; }
 }
