@@ -153,8 +153,18 @@ h1 { margin: 4px 0; }
 #result:empty { display: none; }
 
 /* The raw log stays closed and scrolls inside its own box, so long lines never widen the page. */
-details.log { font-size: 14px; }
-details.log summary { cursor: pointer; font-weight: 600; }
+details.log, details.partner-pages { font-size: 14px; }
+details.log summary, details.partner-pages summary { cursor: pointer; font-weight: 600; }
+.partner-pages p { margin: 6px 0; }
+#frames { display: grid; gap: 8px; }
+#frames iframe {
+  box-sizing: border-box;
+  width: 100%;
+  height: 260px;
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  background: #fff;
+}
 details.log pre {
   box-sizing: border-box;
   max-width: 100%;
@@ -209,6 +219,6 @@ details.log pre {
   #approval td:first-child { font-weight: 700; }
   #approval td:nth-child(2) { font-family: var(--mono); font-size: 12px; }
   #approval table { margin-bottom: 8px; }
-  #result, details.log { order: 3; }
+  #result, details.partner-pages, details.log { order: 3; }
   #assistant { order: 4; margin-top: 16px; }
 }

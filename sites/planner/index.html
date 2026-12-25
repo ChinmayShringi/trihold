@@ -13,7 +13,7 @@
   <body>
     <main>
       <h1>All or none planner</h1>
-      <p class="intro">Synthetic demo. Plans a clinic visit, a sign language interpreter and an accessible ride together. All three are held first, and confirmed only when all are held and you approve. If one drops out, the others are released.</p>
+      <p class="intro">Synthetic demo. Plans a clinic visit, a sign language interpreter and an accessible ride together. All three are held first, and confirmed only when all are held and you approve. If one drops out, the others are released and you can look for a later time that suits all three.</p>
       <div class="request-box">
         <label for="request">What do you need?</label>
         <input id="request" value="Clinic visit with a sign language interpreter and an accessible ride">
@@ -44,11 +44,15 @@
         <span id="progress"></span>
       </div>
       <p id="result" role="status"></p>
+      <details class="partner-pages">
+        <summary>Partner pages</summary>
+        <p>Each partner's own page appears here after you approve. Cancel a hold on one to see what the planner does.</p>
+        <div id="frames"></div>
+      </details>
       <details class="log">
         <summary>Raw event log</summary>
         <pre id="log"></pre>
       </details>
-      <div id="frames" hidden></div>
       <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
         <h2 id="assistant-heading">Ask the planner</h2>
         <p>The assistant can read this plan's synthetic partner list and explain a result.</p>

@@ -1,10 +1,13 @@
 // Planner side of the all-or-none sites. The sequence itself runs in the coordinator
 // module from coordinator/, imported unchanged. This file asks the user before any
-// partner frame loads, loads one hidden iframe per partner over postMessage, and asks
-// the user again before the first confirm.
+// partner frame loads, loads one iframe per partner over postMessage, and asks the user
+// again before the first confirm. When a partner drops out, it offers to look for a later
+// time that suits all of them, and runs the same sequence again at that time.
 import { coordinate } from "/coordinator/index.mjs";
+import { dropouts, laterTime } from "/coordinator/later-time.mjs";
 
 const CHANNEL = "all-or-none";
+const TIMES_TIMEOUT_MS = 5000;
 const frames = new Map(); // partner id -> { frame, origin, window, ready }
 const waiting = new Map(); // message id -> { partner, call }
 let nextId = 0;
@@ -21,8 +24,19 @@ async function loadList() {
   if (list) return list;
   const response = await fetch("./partners.json", { cache: "no-store" });
   list = await response.json();
-  for (const p of list.partners) document.querySelector(`booking-card[partner="${p.id}"]`)?.setAttribute("slot", p.slot);
+  showTimes(list.partners, list.partners);
   return list;
+}
+
+// Puts the planned times on the cards. A changed time also shows the one first asked for.
+function showTimes(partners, wanted) {
+  partners.forEach((partner, i) => {
+    const card = document.querySelector(`booking-card[partner="${partner.id}"]`);
+    if (!card) return;
+    card.setAttribute("slot", partner.slot);
+    if (partner.slot === wanted[i].slot) card.removeAttribute("previous-slot");
+    else card.setAttribute("previous-slot", wanted[i].slot);
+  });
 }
 
 // Partner addresses come from one list. ?layout=origins picks the separate addresses.
@@ -34,16 +48,13 @@ function partnerUrl(partner) {
   return url;
 }
 
-function showCard(kind, partners, urls) {
+// Asks one question. Every row names a partner, its address, the purpose and the slot.
+function showCard(title, note, partners, urls) {
   const card = $("approval");
   const rows = $("approval-rows");
   rows.replaceChildren();
-  $("approval-title").textContent = kind === "contact"
-    ? "Contact these partners?"
-    : "Confirm these bookings?";
-  $("approval-note").textContent = kind === "contact"
-    ? "Nothing is loaded or sent to a partner until you approve."
-    : "Every partner is held. Confirming cannot be undone. Partners are confirmed one at a time.";
+  $("approval-title").textContent = title;
+  $("approval-note").textContent = note;
   for (const partner of partners) {
     const row = document.createElement("tr");
     for (const value of [partner.name, urls.get(partner.id), partner.purpose, partner.slot]) {
@@ -73,7 +84,6 @@ function showCard(kind, partners, urls) {
 function loadPartner(partner, url) {
   return new Promise((resolve, reject) => {
     const frame = document.createElement("iframe");
-    frame.hidden = true;
     frame.title = partner.name;
     frame.dataset.partner = partner.id;
     const entry = { frame, origin: url.origin, window: null, partner };
@@ -137,30 +147,17 @@ function dropFrames() {
   frames.clear();
 }
 
-async function runPlan() {
-  dropFrames();
-  const config = await loadList();
-  const partners = config.partners;
-  const urls = new Map(partners.map((p) => [p.id, partnerUrl(p).href]));
-  $("result").textContent = "";
-  const contact = await showCard("contact", partners, urls);
-  if (contact !== true) {
-    log("contact declined; no partner frame loaded");
-    $("result").textContent = "Not started. No partner was contacted.";
-    return { outcome: "not-started" };
-  }
-  try {
-    await Promise.all(partners.map((p) => loadPartner(p, new URL(urls.get(p.id)))));
-  } catch (error) {
-    log(String(error.message));
-    dropFrames();
-    $("result").textContent = "A partner did not load. Nothing was booked.";
-    return { outcome: "not-started" };
-  }
+// Holds every partner at its slot, asks the user, then confirms. One run of the coordinator.
+async function runAt(partners, wanted, confirmOrder, urls) {
+  showTimes(partners, wanted);
+  const isNewTime = partners.some((p, i) => p.slot !== wanted[i].slot);
   const result = await coordinate(partners.map(adapter), {
     request: $("request").value,
-    confirmOrder: config.confirmOrder,
-    beforeConfirm: () => showCard("confirm", partners, urls),
+    confirmOrder,
+    beforeConfirm: () => showCard(
+      isNewTime ? "Confirm these bookings at the new time?" : "Confirm these bookings?",
+      "Every partner is held. Confirming cannot be undone. Partners are confirmed one at a time.",
+      partners, urls),
     onEvent: (event) => {
       window.__plannerEvents.push(event);
       log(JSON.stringify(event));
@@ -168,10 +165,89 @@ async function runPlan() {
     },
   });
   closeCard?.(); // The plan can end while the confirm question waits, when a partner cancels.
-  $("result").textContent = result.outcome + ": " + result.booked + " booked, " + result.stranded + " stranded";
-  // Frames stay loaded after the plan ends, so the final partner states stay visible.
-  // The next plan removes them before it asks to contact the partners again.
+  $("result").textContent = summary(result);
   window.__planner.last = result;
+  return result;
+}
+
+const summary = (result) => result.outcome + ": " + result.booked + " booked, " + result.stranded + " stranded";
+
+// Read only. The partner is not told which time is wanted.
+function openTimes(partner) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(partner.name + " did not share its open times")), TIMES_TIMEOUT_MS);
+    const reply = (answer) => {
+      if (answer?.status !== "times" || !Array.isArray(answer.slots)) return;
+      clearTimeout(timer);
+      resolve(answer.slots);
+    };
+    send({ id: partner.id }, { action: "times", reply });
+  });
+}
+
+// Asks the user, then every partner. Returns null when the user declines or nothing fits.
+async function findLater(wanted, tried, urls, result) {
+  const reasons = dropouts(result).map(({ id, state }) =>
+    wanted.find((p) => p.id === id).name + (state === "cancelled" ? " cancelled" : " could not hold its time"));
+  const approved = await showCard(
+    "Look for a later time?",
+    reasons.join(", and ") + ". Nothing is booked. Approve to hold the earliest later time that suits everyone.",
+    wanted.map((p) => ({ ...p, purpose: "Read open times and hold one", slot: "After " + p.slot })),
+    urls);
+  if (approved !== true) {
+    log("later time declined; no partner was asked");
+    return null;
+  }
+  $("result").textContent = "Asking every partner for its open times.";
+  try {
+    const lists = await Promise.all(wanted.map(openTimes));
+    const found = laterTime({
+      wanted: Object.fromEntries(wanted.map((p) => [p.id, p.slot])),
+      open: Object.fromEntries(wanted.map((p, i) => [p.id, lists[i]])),
+      tried,
+    });
+    log("later time: " + JSON.stringify(found));
+    $("result").textContent = found
+      ? "A later time suits everyone. Holding it now."
+      : summary(result) + ". No later time suits everyone.";
+    return found;
+  } catch (error) {
+    log(String(error.message));
+    $("result").textContent = summary(result) + ". No later time was found: " + error.message + ".";
+    return null;
+  }
+}
+
+async function runPlan() {
+  dropFrames();
+  const { partners: wanted, confirmOrder } = await loadList();
+  showTimes(wanted, wanted);
+  const urls = new Map(wanted.map((p) => [p.id, partnerUrl(p).href]));
+  $("result").textContent = "";
+  const contact = await showCard("Contact these partners?", "Nothing is loaded or sent to a partner until you approve.", wanted, urls);
+  if (contact !== true) {
+    log("contact declined; no partner frame loaded");
+    $("result").textContent = "Not started. No partner was contacted.";
+    return { outcome: "not-started" };
+  }
+  try {
+    await Promise.all(wanted.map((p) => loadPartner(p, new URL(urls.get(p.id)))));
+  } catch (error) {
+    log(String(error.message));
+    dropFrames();
+    $("result").textContent = "A partner did not load. Nothing was booked.";
+    return { outcome: "not-started" };
+  }
+  // Frames stay loaded from here on: a later try needs the partners' memory of what they
+  // cancelled, and the final partner states stay visible. The next plan removes them.
+  const tried = [];
+  let result = await runAt(wanted, wanted, confirmOrder, urls);
+  while (dropouts(result).length > 0) {
+    const found = await findLater(wanted, tried, urls, result);
+    if (!found) break;
+    tried.push(found.minutesLater);
+    result = await runAt(wanted.map((p) => ({ ...p, slot: found.slots[p.id] })), wanted, confirmOrder, urls);
+  }
   return result;
 }
 

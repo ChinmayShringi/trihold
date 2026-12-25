@@ -11,7 +11,43 @@ const ORIGINS = "http://127.0.0.1:8110/?layout=origins";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 
-const port = 9500 + Math.floor(Math.random() * 300);
+const serve = path.join(import.meta.dirname, "serve.mjs");
+async function startServers() {
+  const servers = [["paths", "8100"], ["site", "planner", "8110"], ["site", "clinic", "8111"], ["site", "interpreter", "8112"], ["site", "ride", "8113"]]
+    .map((args) => spawn(process.execPath, [serve, ...args], { stdio: ["ignore", "pipe", "inherit"] }));
+  process.on("exit", () => { for (const child of servers) child.kill(); });
+  await Promise.all(servers.map((server) => new Promise((ready, reject) => {
+    server.stdout.once("data", ready);
+    server.once("exit", (code) => reject(new Error("a server did not start, is its port in use? exit " + code)));
+  })));
+}
+
+// The parts below do not depend on each other. Without an argument this file starts the
+// servers and three copies of itself, each with its own Chrome and every third part.
+const WORKERS = 3;
+const parts = [];
+const part = (run) => parts.push(run);
+
+function runWorker(number) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [import.meta.filename, String(number)], { stdio: ["ignore", "inherit", "inherit", "ipc"] });
+    let sent = null;
+    child.once("message", (message) => { sent = message; });
+    child.once("exit", () => resolve(sent ?? [{ name: "browser " + number + " stopped before its parts were done", ok: false }]));
+  });
+}
+
+if (process.argv[2] === undefined) {
+  await startServers();
+  const all = (await Promise.all(Array.from({ length: WORKERS }, (_, number) => runWorker(number)))).flat();
+  const failures = all.filter((r) => !r.ok);
+  for (const failure of failures) console.log("FAILED: " + failure.name);
+  console.log(all.length + " checks, " + (all.length - failures.length) + " pass, " + failures.length + " fail");
+  process.exit(failures.length ? 1 : 0);
+}
+const worker = Number(process.argv[2]);
+
+const port = 9500 + worker * 100 + Math.floor(Math.random() * 100);
 const profile = mkdtempSync(path.join(tmpdir(), "sites-e2e-"));
 // AGENTS.md rule 9: CHROME, then the macOS app path, then google-chrome.
 function chromeBinary() {
@@ -21,14 +57,7 @@ function chromeBinary() {
 }
 const chrome = spawn(chromeBinary(), ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "about:blank"], { stdio: "ignore" });
 
-const serve = path.join(import.meta.dirname, "serve.mjs");
-const servers = [["paths", "8100"], ["site", "planner", "8110"], ["site", "clinic", "8111"], ["site", "interpreter", "8112"], ["site", "ride", "8113"]]
-  .map((args) => spawn(process.execPath, [serve, ...args], { stdio: ["ignore", "pipe", "inherit"] }));
-process.on("exit", () => { for (const child of [chrome, ...servers]) child.kill(); });
-await Promise.all(servers.map((server) => new Promise((ready, reject) => {
-  server.stdout.once("data", ready);
-  server.once("exit", (code) => reject(new Error("a server did not start, is its port in use? exit " + code)));
-})));
+process.on("exit", () => chrome.kill());
 
 async function version() {
   for (let i = 0; i < 50; i++) {
@@ -130,8 +159,10 @@ const framesOnPage = "document.querySelectorAll('iframe[data-partner]').length";
 const cardShown = "!document.getElementById('approval').hidden";
 const cardTitle = "document.getElementById('approval-title').textContent";
 
-async function planToConfirmCard(url) {
+// script, if given, runs in every partner frame before the partner's own code.
+async function planToConfirmCard(url, script = null) {
   const page = await open(url);
+  if (script) await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: script }, page.sessionId);
   await page.eval("document.getElementById('start').click()");
   await page.waitFor(cardShown);
   return page;
@@ -142,7 +173,7 @@ async function approve(page) {
 }
 
 // 1. No partner frame on load, and none while the contact card waits.
-for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]]) {
+for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]]) part(async () => {
   const page = await open(url);
   await sleep(1500);
   const onLoad = await page.eval(framesOnPage);
@@ -164,10 +195,10 @@ for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]
   const text = await page.eval("document.getElementById('result').textContent");
   check(label + ": declining contact loads no partner frame", afterDecline === 0 && text.startsWith("Not started"), { afterDecline, text });
   await page.close();
-}
+});
 
 // 2. Full plan on base paths and on separate origins.
-for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]]) {
+for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]]) part(async () => {
   const page = await planToConfirmCard(url);
   await approve(page);
   await page.waitFor(cardTitle + ".startsWith('Confirm')", 20000);
@@ -187,10 +218,10 @@ for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]
   const after = await page.eval(framesOnPage);
   check(label + ": frames stay loaded after the plan ends", after === 3, { after });
   await page.close();
-}
+});
 
 // 3. Decline the confirm: nothing booked, holds released.
-{
+part(async () => {
   const page = await planToConfirmCard(PATHS);
   await approve(page);
   await page.waitFor(cardTitle + ".startsWith('Confirm')", 20000);
@@ -203,10 +234,10 @@ for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]
   for (const f of saved) states.push(await inFrame(f, "window.__partner.snapshot().map(h => h.state)"));
   check("declining the confirm releases every hold", last.outcome === "declined" && last.booked === 0 && states.every((s) => s[0] === "released"), { last, states });
   await page.close();
-}
+});
 
 // 4. Interpreter cancels while the confirm card waits.
-{
+part(async () => {
   const page = await planToConfirmCard(PATHS);
   await approve(page);
   await page.waitFor(cardTitle + ".startsWith('Confirm')", 20000);
@@ -221,10 +252,10 @@ for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]
     cancelled === true && last.booked === 0 && last.stranded === 0 && states.clinic[0] === "released" && states.ride[0] === "released" && states.interpreter[0] === "cancelled",
     { last, states });
   await page.close();
-}
+});
 
 // 5. Holds expire by themselves.
-{
+part(async () => {
   const page = await planToConfirmCard(PATHS + "?holdMs=2500");
   await approve(page);
   await page.waitFor(cardTitle + ".startsWith('Confirm')", 20000);
@@ -241,10 +272,10 @@ for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]
     ends.includes("expired") && ends.every((s) => s === "expired" || s === "released") && last.booked === 0 && last.stranded === 0 && last.outcome === "released",
     { states, last });
   await page.close();
-}
+});
 
 // 6. Storage stays unused in the partner frames too.
-{
+part(async () => {
   const page = await planToConfirmCard(ORIGINS);
   await approve(page);
   await page.waitFor(cardTitle + ".startsWith('Confirm')", 20000);
@@ -255,10 +286,10 @@ for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]
   }
   check("separate origins: partner frames use no localStorage or sessionStorage", Object.values(stored).every((n) => n === 0), stored);
   await page.close();
-}
+});
 
 // 7. Messages from a window that is not the parent, or from an unlisted origin, get no answer.
-{
+part(async () => {
   const planner = await open(PATHS);
   const answer = await planner.eval(`(async () => {
     const frame = document.createElement("iframe");
@@ -268,20 +299,27 @@ for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]
     const replies = [];
     window.addEventListener("message", (e) => { if (e.data && e.data.channel === "all-or-none") replies.push(e.data); });
     // The planner origin is listed, but this message is sent from the planner, which is the parent. Expect an answer.
-    frame.contentWindow.postMessage({ channel: "all-or-none", kind: "request", id: 1, action: "hold", slot: "direct-slot", idempotencyKey: "k1" }, "http://127.0.0.1:8111");
+    frame.contentWindow.postMessage({ channel: "all-or-none", kind: "request", id: 1, action: "hold", slot: "2027-01-13 10:00", idempotencyKey: "k1" }, "http://127.0.0.1:8111");
     await new Promise((r) => setTimeout(r, 800));
     const held = replies.find((m) => m.kind === "reply" && m.id === 1);
     frame.contentWindow.postMessage({ channel: "all-or-none", kind: "request", id: 2, action: "confirm", holdId: held && held.reply.holdId, idempotencyKey: "k2" }, "http://127.0.0.1:8111");
     await new Promise((r) => setTimeout(r, 800));
     frame.contentWindow.postMessage({ channel: "all-or-none", kind: "request", id: 3, action: "release", holdId: held && held.reply.holdId, idempotencyKey: "k3" }, "http://127.0.0.1:8111");
     await new Promise((r) => setTimeout(r, 800));
+    frame.contentWindow.postMessage({ channel: "all-or-none", kind: "request", id: 4, action: "hold", slot: "2027-01-12 03:00", idempotencyKey: "k4" }, "http://127.0.0.1:8111");
+    frame.contentWindow.postMessage({ channel: "all-or-none", kind: "request", id: 5, action: "times" }, "http://127.0.0.1:8111");
+    await new Promise((r) => setTimeout(r, 800));
     const confirm = replies.find((m) => m.kind === "reply" && m.id === 2);
     const release = replies.find((m) => m.kind === "reply" && m.id === 3);
-    return { held: held && held.reply, confirm: confirm && confirm.reply, release: release && release.reply };
+    const answerTo = (id) => replies.find((m) => m.kind === "reply" && m.id === id)?.reply;
+    return { notOffered: answerTo(4), times: answerTo(5), held: held && held.reply, confirm: confirm && confirm.reply, release: release && release.reply };
   })()`);
   check("release of a confirmed hold is not answered released",
     answer.held && answer.held.status === "held" && answer.confirm && answer.confirm.status === "confirmed" && answer.release && answer.release.status !== "released",
     answer);
+  check("a partner refuses a time it does not offer, and lists its open times without the booked one",
+    answer.notOffered?.status === "refused" && answer.times?.status === "times" && answer.times.slots.length > 0 && !answer.times.slots.includes("2027-01-13 10:00"),
+    { notOffered: answer.notOffered, times: answer.times });
   await planner.close();
 
   const stranger = await open("http://127.0.0.1:8112/");
@@ -298,18 +336,18 @@ for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]
   })()`);
   check("partner ignores a planner address that is not on its list", ignored === 0, { replies: ignored });
   await stranger.close();
-}
+});
 
 // 8. No localStorage use.
-{
+part(async () => {
   const page = await open(PATHS);
   const stored = await page.eval("localStorage.length");
   check("planner uses no localStorage", stored === 0, { stored });
   await page.close();
-}
+});
 
 // 9. The booking board from ui/ follows the live coordinator events, and held events carry expiresAt.
-for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]]) {
+for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]]) part(async () => {
   const page = await planToConfirmCard(url);
   await approve(page);
   await page.waitFor(cardTitle + ".startsWith('Confirm')", 20000);
@@ -325,10 +363,10 @@ for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]
     heldCards.length === 3 && heldCards.every((c) => c.startsWith("held:") && /\d/.test(c)) && doneCards.every((c) => c === "confirmed") && heldEvents.length === 3 && heldEvents.every((e) => e === "number:true"),
     { heldCards, doneCards, counter, heldEvents });
   await page.close();
-}
+});
 
 // 10. The Plan button cannot start a second plan while one is running.
-{
+part(async () => {
   const page = await open(PATHS);
   const canStart = "!document.getElementById('start').disabled";
   await page.eval("document.getElementById('start').click()");
@@ -348,10 +386,10 @@ for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]
     check("Plan works again after the plan ends", await page.eval(canStart));
   }
   await page.close();
-}
+});
 
 // The board's sample replay has keyboard shortcuts. On the planner it must never show sample bookings.
-{
+part(async () => {
   const looks = "[...document.querySelectorAll('booking-card')].map(c => c.shadowRoot.querySelector('.ticket').dataset.look).join()";
   const pressAll = "for (const key of [' ', 'k', 'ArrowRight', 'n', 'n', 'n', 'n', 'n', 'n', 'r', 'n']) window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))";
   const page = await open(PATHS + "?scenario=demo&events=9");
@@ -373,10 +411,10 @@ for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]
   const live = await page.eval(looks);
   check("key presses never show sample bookings on the planner", idle === before && live === "held,held,held", { before, idle, live });
   await page.close();
-}
+});
 
 // 11. When a partner cancels, the question about confirming goes away.
-{
+part(async () => {
   const page = await planToConfirmCard(PATHS);
   await approve(page);
   await page.waitFor(cardTitle + ".startsWith('Confirm')", 20000);
@@ -384,7 +422,10 @@ for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]
   await inFrame(frame, "window.__partner.cancel(window.__partner.snapshot()[0].holdId)");
   await page.waitFor("window.__planner.last !== null", 20000);
   await sleep(200);
-  check("the confirm card closes when a partner cancels", !(await page.eval(cardShown)));
+  const question = await page.eval(cardTitle);
+  check("the confirm question goes away when a partner cancels", question === "Look for a later time?", { question });
+  await page.eval("document.getElementById('decline').click()");
+  await page.waitFor("!document.getElementById('start').disabled");
 
   // A second plan on the same page starts from a clean board and books everything.
   await page.eval("window.__planner.last = null; document.getElementById('start').click()");
@@ -399,9 +440,142 @@ for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]
   const done = await page.eval("[...document.querySelectorAll('booking-card')].map(c => c.shadowRoot.querySelector('.ticket').dataset.look)");
   check("a second plan starts clean and books all three", looks.every((l) => l === looks[0]) && last.booked === 3 && done.every((l) => l === "confirmed"), { looks, last, counter, done });
   await page.close();
-}
+});
 
-// 12. Layout: the page is never wider than the screen, and the video's parts fit one screen.
+// 12. A later time: the interpreter cancels, the others release, and a time that suits all three is booked.
+const PARTNER_IDS = ["clinic", "interpreter", "ride"];
+const look = "[...document.querySelectorAll('booking-card')].map(c => c.shadowRoot.querySelector('.ticket').dataset.look).join()";
+const cardTimes = "Object.fromEntries([...document.querySelectorAll('booking-card')].map(c => [c.getAttribute('partner'), [c.getAttribute('slot'), c.getAttribute('previous-slot')]]))";
+const tally = "['.booked', '.stranded'].map(s => document.querySelector('booking-counter').shadowRoot.querySelector(s).textContent).join()";
+const resultText = "document.getElementById('result').textContent";
+const LATER = "Look for a later time?";
+const waitForQuestion = (page, title) => page.waitFor(cardShown + " && " + cardTitle + " === " + JSON.stringify(title), 20000);
+
+// Runs a plan up to the first confirm question, and records every request each partner gets.
+async function planHeld(url, script) {
+  const page = await planToConfirmCard(url, script);
+  await approve(page);
+  await page.waitFor(cardTitle + ".startsWith('Confirm')", 20000);
+  const frames = {};
+  for (const p of PARTNER_IDS) {
+    frames[p] = await partnerFrame(page, p);
+    await inFrame(frames[p], "window.__asked = []; window.addEventListener('message', (e) => { if (e.data?.kind === 'request') window.__asked.push(e.data.action); }, true); true");
+  }
+  return { page, frames };
+}
+async function fromPartners(frames, expression) {
+  const answers = {};
+  for (const p of PARTNER_IDS) answers[p] = await inFrame(frames[p], expression);
+  return answers;
+}
+const cancelHeld = (frame) => inFrame(frame, "window.__partner.cancel(window.__partner.snapshot().find(h => h.state === 'held').holdId)");
+const holdStates = "window.__partner.snapshot().map(h => h.slot + ' ' + h.state)";
+
+for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]]) part(async () => {
+  const { page, frames } = await planHeld(url);
+  // The way a person does it: the Cancel button on the interpreter's own page.
+  await inFrame(frames.interpreter, "[...document.querySelectorAll('#holds button')].find(b => b.textContent === 'Cancel this hold').click()");
+  await waitForQuestion(page, LATER);
+  await sleep(500);
+  const waiting = { looks: await page.eval(look), tally: await page.eval(tally), note: await page.eval("document.getElementById('approval-note').textContent"), asked: await fromPartners(frames, "window.__asked.join()") };
+  check(label + ": after a cancel the others are released, the counter reads 0 booked and 0 stranded, and no partner is asked for times yet",
+    waiting.looks === "released,released,released" && waiting.tally === "0,0" && waiting.note.startsWith("Synthetic interpreter agency cancelled.") &&
+      waiting.asked.clinic === "release" && waiting.asked.ride === "release" && waiting.asked.interpreter === "",
+    waiting);
+  const rows = await page.eval("[...document.querySelectorAll('#approval-rows tr')].map(r => [...r.children].map(c => c.textContent))");
+  check(label + ": the later-time question names address, purpose and slot for each partner",
+    rows.length === 3 && rows.every((r) => r.length === 4 && r.every(Boolean) && r[3].startsWith("After 2027-01-12 ")), rows);
+  await approve(page);
+  await waitForQuestion(page, "Confirm these bookings at the new time?");
+  const held = { looks: await page.eval(look), times: await page.eval(cardTimes), rows: await page.eval("[...document.querySelectorAll('#approval-rows tr')].map(r => r.lastChild.textContent)") };
+  check(label + ": all three are held at 14:00, with the ride at 13:30, and nothing is booked before the user says yes again",
+    held.looks === "held,held,held" && held.rows.join() === "2027-01-12 14:00,2027-01-12 13:30,2027-01-12 14:00" &&
+      held.times.clinic.join() === "2027-01-12 14:00,2027-01-12 10:00" && held.times.interpreter.join() === "2027-01-12 14:00,2027-01-12 10:00" && held.times.ride.join() === "2027-01-12 13:30,2027-01-12 09:30" &&
+      (await page.eval(tally)) === "0,0",
+    held);
+  await approve(page);
+  await page.waitFor("window.__planner.last?.outcome === 'confirmed'", 20000);
+  const end = { looks: await page.eval(look), tally: await page.eval(tally), text: await page.eval(resultText), partners: await fromPartners(frames, holdStates) };
+  check(label + ": all three are booked at the new time and nothing is left at the old one",
+    end.looks === "confirmed,confirmed,confirmed" && end.tally === "3,0" && end.text === "confirmed: 3 booked, 0 stranded" &&
+      end.partners.clinic.join() === "2027-01-12 10:00 released,2027-01-12 14:00 confirmed" &&
+      end.partners.interpreter.join() === "2027-01-12 10:00 cancelled,2027-01-12 14:00 confirmed" &&
+      end.partners.ride.join() === "2027-01-12 09:30 released,2027-01-12 13:30 confirmed",
+    end);
+  await sleep(300);
+  check(label + ": no question is left on the screen after everything is booked", !(await page.eval(cardShown)));
+  await page.close();
+});
+
+// 13. Saying no to the later time sends nothing, and the next plan starts at the first times again.
+part(async () => {
+  const { page, frames } = await planHeld(PATHS);
+  await cancelHeld(frames.clinic);
+  await waitForQuestion(page, LATER);
+  await page.eval("document.getElementById('decline').click()");
+  await page.waitFor("!document.getElementById('start').disabled");
+  await sleep(500);
+  const asked = await fromPartners(frames, "window.__asked.join()");
+  const text = await page.eval(resultText);
+  check("declining the later time sends no partner request and ends the plan with nothing booked",
+    asked.interpreter === "release" && asked.ride === "release" && asked.clinic === "" && text === "released: 0 booked, 0 stranded" && !(await page.eval(cardShown)), { asked, text });
+  await page.close();
+});
+
+// 14. Partners keep cancelling: each time is tried once, and the search ends.
+part(async () => {
+  const { page, frames } = await planHeld(PATHS);
+  const tried = [];
+  for (const who of ["interpreter", "ride", "clinic"]) {
+    await page.waitFor(cardShown + " && " + cardTitle + ".startsWith('Confirm')", 20000);
+    tried.push((await page.eval(cardTimes)).clinic[0]);
+    await cancelHeld(frames[who]);
+    await waitForQuestion(page, LATER);
+    await approve(page);
+  }
+  await page.waitFor("!document.getElementById('start').disabled", 20000);
+  const text = await page.eval(resultText);
+  const partners = await fromPartners(frames, "window.__partner.snapshot().map(h => h.state).join()");
+  check("three cancels in a row try three different times, then the plan ends with nothing held",
+    tried.join() === "2027-01-12 10:00,2027-01-12 14:00,2027-01-13 10:00" && text === "released: 0 booked, 0 stranded. No later time suits everyone." &&
+      Object.values(partners).every((states) => !/held|confirmed/.test(states)) && (await page.eval(tally)) === "0,0", { tried, text, partners });
+  // The next plan forgets the later times.
+  await page.eval("document.getElementById('start').click()");
+  await waitForQuestion(page, "Contact these partners?");
+  const times = await page.eval(cardTimes);
+  check("a new plan shows the first times again", times.clinic.join() === "2027-01-12 10:00," && times.ride.join() === "2027-01-12 09:30,", { times });
+  await page.close();
+});
+
+// 15. A partner that never shares its times cannot block the page.
+part(async () => {
+  const deaf = "if (location.pathname.startsWith('/ride/')) window.addEventListener('message', (e) => { if (e.data?.action === 'times') e.stopImmediatePropagation(); })";
+  const { page, frames } = await planHeld(PATHS, deaf);
+  await cancelHeld(frames.interpreter);
+  await waitForQuestion(page, LATER);
+  await approve(page);
+  await page.waitFor("!document.getElementById('start').disabled", 15000);
+  const text = await page.eval(resultText);
+  check("a partner that never shares its times ends the search with nothing booked",
+    text === "released: 0 booked, 0 stranded. No later time was found: Synthetic accessible ride service did not share its open times.", { text });
+  await page.close();
+});
+
+// 16. No later time is offered when the user said no, and a partner's Cancel button keeps the keyboard focus.
+part(async () => {
+  const { page, frames } = await planHeld(PATHS);
+  await page.eval("document.querySelector('details.partner-pages').open = true");
+  const kept = await inFrame(frames.clinic, "(async () => { const button = document.querySelector('#holds button'); button.focus(); await new Promise((r) => setTimeout(r, 2300)); return button.isConnected && document.activeElement === button; })()");
+  check("a partner's Cancel button is not replaced while nothing changes", kept);
+  const seen = await page.eval("[...document.querySelectorAll('#frames iframe')].map(f => f.getBoundingClientRect()).every(b => b.width > 200 && b.height > 100)");
+  check("the partner pages can be opened and seen on the planner", seen);
+  await page.eval("document.getElementById('decline').click()");
+  await page.waitFor("!document.getElementById('start').disabled");
+  check("no later time is offered after the user declines", !(await page.eval(cardShown)) && (await page.eval(resultText)) === "declined: 0 booked, 0 stranded");
+  await page.close();
+});
+
+// 17. Layout: the page is never wider than the screen, and the video's parts fit one screen.
 async function viewport(page, width, height, reduced) {
   await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 500 }, page.sessionId);
   await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: reduced ? "reduce" : "no-preference" }] }, page.sessionId);
@@ -427,7 +601,16 @@ const layout = `(() => {
   };
 })()`;
 const r1 = (n) => Math.round(n);
-for (const reduced of [false, true]) {
+async function laterLayout(width, height, reduced) {
+  const { page, frames } = await planHeld(PATHS);
+  await viewport(page, width, height, reduced);
+  await cancelHeld(frames.interpreter);
+  await waitForQuestion(page, LATER);
+  const later = await page.eval(layout);
+  await page.close();
+  return { later };
+}
+for (const reduced of [false, true]) part(async () => {
   const tag = reduced ? "reduced motion" : "normal motion";
   for (const [width, height] of [[1280, 800], [390, 844]]) {
     const size = width + "x" + height;
@@ -440,7 +623,13 @@ for (const reduced of [false, true]) {
     const m = await page.eval(layout);
     check(size + " " + tag + ": page is not wider than the screen with the confirm card open and the log closed",
       m.scrollWidth <= width && m.logClosed, { scrollWidth: m.scrollWidth, logClosed: m.logClosed });
+    const { later } = await laterLayout(width, height, reduced);
+    check(size + " " + tag + ": the later-time question and its buttons are on the first screen, and the page is not wider than the screen",
+      later.scrollWidth <= width && later.approval.top >= 0 && later.approve.bottom <= height - 20 && later.decline.bottom <= height - 20,
+      { scrollWidth: later.scrollWidth, approveBottom: r1(later.approve.bottom), declineBottom: r1(later.decline.bottom) });
     if (width === 1280) {
+      const laterBottom = Math.max(later.counter.bottom, ...later.cards.map((c) => c.bottom));
+      check(size + " " + tag + ": the later-time question, the three booking cards and the counter fit one screen", laterBottom <= height - 20, { cardsAndCounterBottom: r1(laterBottom) });
       const bottom = Math.max(m.counter.bottom, ...m.cards.map((c) => c.bottom));
       const top = Math.min(m.request.top, m.approval.top);
       check(size + " " + tag + ": request, open approval card with its buttons, three booking cards and counter fit one screen",
@@ -463,8 +652,10 @@ for (const reduced of [false, true]) {
       opened.scrollWidth <= width && opened.logScrollsInside, { scrollWidth: opened.scrollWidth, logScrollsInside: opened.logScrollsInside });
     await page.close();
   }
-}
+});
 
-const failed = results.filter((r) => !r.ok).length;
-console.log(results.length + " checks, " + (results.length - failed) + " pass, " + failed + " fail");
-process.exit(failed ? 1 : 0);
+for (const [index, run] of parts.entries()) {
+  if (index % WORKERS === worker) await run();
+}
+await new Promise((sent) => process.send(results, sent));
+process.exit(0);

@@ -1,9 +1,5 @@
 // Page data for this synthetic partner's assistant. Read only.
-const SLOTS = {
-  clinic: ["2027-01-12 10:00", "2027-01-12 14:00", "2027-01-13 10:00"],
-  interpreter: ["2027-01-12 10:00", "2027-01-12 14:00", "2027-01-13 10:00"],
-  ride: ["2027-01-12 09:30", "2027-01-12 13:30", "2027-01-13 09:30"],
-};
+import { SLOTS } from "./slots.js";
 
 export const Page = {
   getState() {
@@ -12,7 +8,7 @@ export const Page = {
     return {
       synthetic: true,
       partner,
-      slots: SLOTS[partner] || [],
+      slots: SLOTS,
       holds,
       note: "Mock data. Holds expire by themselves. A confirmed booking is never released.",
     };
