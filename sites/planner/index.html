@@ -4,8 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>All or none planner</title>
-    <link rel="stylesheet" href="./styles.css">
     <link rel="stylesheet" href="/ui/styles.css">
+    <link rel="stylesheet" href="./styles.css">
     <script type="module" src="/ui/replay.mjs"></script>
     <script type="module" src="./site.js"></script>
     <script type="module" src="./planner.js"></script>
@@ -13,10 +13,12 @@
   <body>
     <main>
       <h1>All or none planner</h1>
-      <p>Synthetic demo. Plans a clinic visit, a sign language interpreter and an accessible ride together. All three are held first, and confirmed only when all are held and you approve. If one drops out, the others are released.</p>
-      <label for="request">What do you need?</label>
-      <input id="request" value="Clinic visit with a sign language interpreter and an accessible ride">
-      <button id="start" type="button">Plan</button>
+      <p class="intro">Synthetic demo. Plans a clinic visit, a sign language interpreter and an accessible ride together. All three are held first, and confirmed only when all are held and you approve. If one drops out, the others are released.</p>
+      <div class="request-box">
+        <label for="request">What do you need?</label>
+        <input id="request" value="Clinic visit with a sign language interpreter and an accessible ride">
+        <button id="start" type="button">Plan</button>
+      </div>
       <section id="approval" hidden aria-labelledby="approval-title">
         <h2 id="approval-title"></h2>
         <p id="approval-note"></p>
@@ -42,7 +44,10 @@
         <span id="progress"></span>
       </div>
       <p id="result" role="status"></p>
-      <pre id="log"></pre>
+      <details class="log">
+        <summary>Raw event log</summary>
+        <pre id="log"></pre>
+      </details>
       <div id="frames" hidden></div>
       <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
         <h2 id="assistant-heading">Ask the planner</h2>

@@ -94,7 +94,121 @@ body > dialog button { margin-right: 8px; }
   .assistant-review dd { margin-bottom: 8px; }
 }
 
-body { font-family: system-ui, sans-serif; margin: 24px; color: #1f2328; }
-table { border-collapse: collapse; }
-th, td { border: 1px solid #d0d7de; padding: 4px 8px; text-align: left; }
-#approval { border: 2px solid #2563eb; padding: 12px; margin: 12px 0; }
+/* Planner layout. The approval card and the request box use the paper ticket look of
+   ui/: paper background, ink border and a hard shadow. */
+:root {
+  --paper: #fffdf7;
+  --ink: #1d1b17;
+  --desk: #e7e0cf;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+body { margin: 0; background: var(--desk); color: var(--ink); }
+main { min-width: 0; }
+main > * { min-width: 0; max-width: 100%; }
+h1 { margin: 4px 0; }
+.intro { margin: 0; }
+
+.request-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 10px;
+  align-items: center;
+  padding: 10px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: var(--paper);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.request-box label { grid-column: 1 / -1; }
+#request {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  font: 500 16px/1.3 system-ui, sans-serif;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+}
+#start { background: var(--ink); color: var(--paper); }
+
+#approval {
+  padding: 12px 16px 16px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+#approval h2 { margin: 0 0 4px; font: 600 22px/1.2 var(--serif); }
+#approval-note { margin: 0 0 8px; }
+#approval table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+#approval th, #approval td { border: 0; border-bottom: 1px solid #cfc6b0; padding: 5px 8px; text-align: left; vertical-align: top; }
+#approval th { font: 600 12px/1.2 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; }
+#approval td { overflow-wrap: anywhere; }
+#approve { background: var(--ink); color: var(--paper); margin-right: 8px; }
+
+#result:empty { display: none; }
+
+/* The raw log stays closed and scrolls inside its own box, so long lines never widen the page. */
+details.log { font-size: 14px; }
+details.log summary { cursor: pointer; font-weight: 600; }
+details.log pre {
+  box-sizing: border-box;
+  max-width: 100%;
+  max-height: 240px;
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  overflow: auto;
+  white-space: pre;
+  font: 12px/1.4 var(--mono);
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+}
+
+@media (min-width: 860px) {
+  /* Tight vertical rhythm, so the request, the open approval card, the three booking
+     cards and the counter fit in 800 px of height, with room for wider macOS fonts. */
+  main { gap: 8px; padding-top: 8px; padding-bottom: 24px; }
+  h1 { font-size: 30px; line-height: 1.1; margin: 0; }
+  .intro { line-height: 1.35; }
+  .request-box { padding: 6px 12px; gap: 2px 10px; }
+  #approval { padding: 8px 16px 12px; }
+  #approval th, #approval td { padding: 3px 8px; }
+  #approval table { margin-bottom: 8px; }
+}
+
+/* Phone: each partner in the approval card is a short block, and the booking cards and
+   the counter come before the log and the assistant. ui/ gives the cards order 1 and the
+   counter order 2, which puts them after everything else. */
+@media (max-width: 859px) {
+  body { margin: 0; }
+  main { gap: 10px; padding: 8px 12px 24px; }
+  .intro { font-size: 14px; line-height: 1.35; }
+  /* The input takes the full width, so more of the request text shows. */
+  .request-box { grid-template-columns: minmax(0, 1fr); padding: 8px 10px; box-shadow: 2px 2px 0 var(--ink); }
+  #start { justify-self: start; }
+  #approval { padding: 10px 12px 12px; box-shadow: 3px 3px 0 var(--ink); }
+  #approval h2 { font-size: 20px; }
+  #approval-note { font-size: 14px; line-height: 1.35; margin-bottom: 6px; }
+  #approval table, #approval tbody { display: block; }
+  #approval thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  #approval tr {
+    display: block;
+    margin-bottom: 6px;
+    padding: 5px 8px;
+    border: 1px dashed var(--ink);
+    border-radius: 6px;
+    font-size: 14px;
+    line-height: 1.3;
+  }
+  #approval td { display: block; border: 0; padding: 0; }
+  #approval td:first-child { font-weight: 700; }
+  #approval td:nth-child(2) { font-family: var(--mono); font-size: 12px; }
+  #approval table { margin-bottom: 8px; }
+  #result, details.log { order: 3; }
+  #assistant { order: 4; margin-top: 16px; }
+}

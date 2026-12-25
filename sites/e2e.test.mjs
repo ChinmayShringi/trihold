@@ -399,6 +399,70 @@ for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]
   await page.close();
 }
 
+// 12. Layout: the page is never wider than the screen, and the video's parts fit one screen.
+async function viewport(page, width, height, reduced) {
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 500 }, page.sessionId);
+  await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: reduced ? "reduce" : "no-preference" }] }, page.sessionId);
+  await sleep(200);
+}
+const layout = `(() => {
+  const box = (el) => { const b = el.getBoundingClientRect(); return { top: b.top + scrollY, bottom: b.bottom + scrollY, left: b.left, right: b.right }; };
+  const rows = [...document.querySelectorAll("#approval-rows tr")].map(box);
+  const log = document.getElementById("log");
+  return {
+    scrollWidth: document.documentElement.scrollWidth,
+    request: box(document.querySelector(".request-box")),
+    approval: box(document.getElementById("approval")),
+    approve: box(document.getElementById("approve")),
+    decline: box(document.getElementById("decline")),
+    cards: [...document.querySelectorAll("booking-card")].map(box),
+    counter: box(document.querySelector("booking-counter")),
+    assistant: box(document.getElementById("assistant")),
+    rows,
+    rowsStacked: rows.length === 3 && rows[1].top >= rows[0].bottom && rows[2].top >= rows[1].bottom && rows.every((r) => r.right <= innerWidth),
+    logClosed: !log.closest("details").open,
+    logScrollsInside: getComputedStyle(log).overflowX === "auto" && log.getBoundingClientRect().right <= innerWidth,
+  };
+})()`;
+const r1 = (n) => Math.round(n);
+for (const reduced of [false, true]) {
+  const tag = reduced ? "reduced motion" : "normal motion";
+  for (const [width, height] of [[1280, 800], [390, 844]]) {
+    const size = width + "x" + height;
+    const page = await open(PATHS);
+    await viewport(page, width, height, reduced);
+    await page.eval("document.getElementById('start').click()");
+    await page.waitFor(cardShown);
+    await approve(page);
+    await page.waitFor(cardTitle + ".startsWith('Confirm')", 20000);
+    const m = await page.eval(layout);
+    check(size + " " + tag + ": page is not wider than the screen with the confirm card open and the log closed",
+      m.scrollWidth <= width && m.logClosed, { scrollWidth: m.scrollWidth, logClosed: m.logClosed });
+    if (width === 1280) {
+      const bottom = Math.max(m.counter.bottom, ...m.cards.map((c) => c.bottom));
+      const top = Math.min(m.request.top, m.approval.top);
+      check(size + " " + tag + ": request, open approval card with its buttons, three booking cards and counter fit one screen",
+        top >= 0 && m.approve.bottom <= height - 20 && m.decline.bottom <= height - 20 && bottom <= height - 20 && m.cards.length === 3,
+        { top: r1(top), approveBottom: r1(m.approve.bottom), declineBottom: r1(m.decline.bottom), cardsAndCounterBottom: r1(bottom) });
+    } else {
+      check(size + " " + tag + ": each partner in the approval card is a stacked block, and Approve and Decline are on the first screen",
+        m.rowsStacked && m.approve.bottom <= height - 20 && m.decline.bottom <= height - 20,
+        { rowsStacked: m.rowsStacked, approveBottom: r1(m.approve.bottom), declineBottom: r1(m.decline.bottom) });
+      check(size + " " + tag + ": booking cards and counter come before the assistant",
+        Math.max(m.counter.bottom, ...m.cards.map((c) => c.bottom)) <= m.assistant.top,
+        { counterBottom: r1(m.counter.bottom), assistantTop: r1(m.assistant.top) });
+    }
+    await approve(page);
+    await page.waitFor("window.__planner.last !== null", 20000);
+    await page.eval("document.querySelector('details.log').open = true");
+    await sleep(300);
+    const opened = await page.eval(layout);
+    check(size + " " + tag + ": page is not wider than the screen with the log open, which scrolls inside",
+      opened.scrollWidth <= width && opened.logScrollsInside, { scrollWidth: opened.scrollWidth, logScrollsInside: opened.logScrollsInside });
+    await page.close();
+  }
+}
+
 const failed = results.filter((r) => !r.ok).length;
 console.log(results.length + " checks, " + (results.length - failed) + " pass, " + failed + " fail");
 process.exit(failed ? 1 : 0);
