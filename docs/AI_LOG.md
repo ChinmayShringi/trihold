@@ -14,3 +14,5 @@
 | 2026-12-24 | Grok Bot | Planner layout for a laptop and a phone, from `docs/tasks/agentic-web-planner-fit.md` |
 | 2026-12-24 | Claude | Reviewed the layout on macOS and corrected a test that needed all holds to expire at the same instant |
 | 2026-12-24 | Claude Code | Built the later-time search and connected it to the planner: `coordinator/later-time.mjs`, open times on each partner site, a new question before looking, and the end-to-end checks for it. Asked for by the user with "Build it", after the plan in `BRIEF.md` |
+| 2026-12-24 | Grok Bot | Showed a changed time on the cards, from `docs/tasks/agentic-web-later-time-ui.md` |
+| 2026-12-24 | Claude Code | Reviewed the changed-time cards on macOS and added the end-to-end check that joins them to the planner |
