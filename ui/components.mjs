@@ -43,7 +43,8 @@ const cardStyle = `
   }
   .stub svg { width: 30px; height: 30px; }
   .body { padding: 12px 14px 14px 16px; display: flex; flex-direction: column; gap: 4px; }
-  .kind { margin: 0; font: 600 12px/1.2 var(--mono, ui-monospace, monospace); letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.75; }
+  .kind { margin: 0; font: 600 12px/1.2 var(--mono, ui-monospace, monospace); letter-spacing: 0.1em; text-transform: uppercase; }
+  .kind-text { opacity: 0.75; }
   h3 { margin: 0; font: 600 20px/1.15 var(--serif, Georgia, serif); }
   .slot { margin: 0; font: 500 15px/1.3 var(--sans, system-ui, sans-serif); }
   .state {
@@ -82,10 +83,39 @@ const cardStyle = `
     .bar { left: 74px; }
   }
   @media (prefers-reduced-motion: reduce) { .ticket { transition: none; } }
+
+  /* A changed time. The new time and its label take the place of "Slot" on the slot
+     lines, and the old time sits at the right end of the kind line, so the card keeps
+     its height. The old time is struck through, which marks it as old. */
+  .kind.changed { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .previous {
+    flex: none;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+    white-space: nowrap;
+  }
+  .previous del { text-decoration-thickness: 1.5px; }
+  .vh {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap;
+  }
 `;
 
+// Spaces are ignored when comparing, so "10:00" and " 10:00 " are the same time.
+const tidy = (value) => (value ?? "").trim().replace(/\s+/g, " ");
+
+// The old and new time when previous-slot is set and names a different time, else null.
+function changedTime(card) {
+  if (!card.hasAttribute("previous-slot")) return null;
+  const previous = tidy(card.getAttribute("previous-slot"));
+  const slot = tidy(card.getAttribute("slot"));
+  if (!previous || !slot || previous === slot) return null;
+  return { previous, slot };
+}
+
 class BookingCard extends HTMLElement {
-  static observedAttributes = ["name", "place", "slot", "kind"];
+  static observedAttributes = ["name", "place", "slot", "kind", "previous-slot"];
 
   constructor() {
     super();
@@ -94,13 +124,14 @@ class BookingCard extends HTMLElement {
       "<style>" + cardStyle + "</style>" +
       '<article class="ticket" data-look="free">' +
       '<div class="stub" aria-hidden="true"><svg viewBox="0 0 24 24"></svg><span class="stub-label"></span></div>' +
-      '<div class="body"><p class="kind"></p><h3></h3><p class="slot"></p>' +
+      '<div class="body"><p class="kind"><span class="kind-text"></span><span class="previous" hidden><span class="vh">Previous time </span><del></del></span></p><h3></h3><p class="slot"></p>' +
       '<div class="state"><span class="label"></span><span class="count"></span></div>' +
       '<p class="note"></p></div><div class="bar" aria-hidden="true"><i></i></div></article>' +
       '<p style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap" role="status"></p>';
     this._partner = { state: "pending", heldAt: null, expiresAt: null };
     this._now = null;
     this._lastSpoken = "";
+    this._lastChange = "";
   }
 
   connectedCallback() {
@@ -127,11 +158,24 @@ class BookingCard extends HTMLElement {
     $(".ticket").dataset.state = state;
     $("svg").innerHTML = MARKS[look];
     $(".stub-label").textContent = label;
-    $(".kind").textContent = this.getAttribute("kind") ?? "";
+    $(".kind-text").textContent = this.getAttribute("kind") ?? "";
     $("h3").textContent = this.getAttribute("name") ?? "";
     const slot = this.getAttribute("slot");
     const place = this.getAttribute("place");
-    $(".slot").textContent = [slot ? "Slot " + slot : "", place ?? ""].filter(Boolean).join(", ");
+    const change = changedTime(this);
+    const slotEl = $(".slot");
+    if (change) {
+      const tag = document.createElement("span");
+      tag.className = "new-label";
+      tag.textContent = "New time";
+      slotEl.replaceChildren(tag, [" " + change.slot, place ?? ""].filter(Boolean).join(", "));
+    } else {
+      slotEl.textContent = [slot ? "Slot " + slot : "", place ?? ""].filter(Boolean).join(", ");
+    }
+    const previous = $(".previous");
+    previous.hidden = !change;
+    $(".kind").classList.toggle("changed", Boolean(change));
+    previous.querySelector("del").textContent = change ? change.previous : "";
     $(".label").textContent = label;
     const left = remainingMs(this._partner, this._now);
     if (look === "held" && left != null) {
@@ -143,11 +187,15 @@ class BookingCard extends HTMLElement {
       $(".bar > i").style.width = "0";
     }
     $(".note").textContent = noteOf(state);
-    // Announce label changes only, not every countdown tick.
-    if (label !== this._lastSpoken) {
+    // Announce label changes, and a changed time once, not every countdown tick.
+    const changeKey = change ? change.slot + "\n" + change.previous : "";
+    const newChange = changeKey !== "" && changeKey !== this._lastChange;
+    if (label !== this._lastSpoken || newChange) {
       this._lastSpoken = label;
-      $("[role=status]").textContent = (this.getAttribute("name") ?? "Partner") + ": " + label;
+      $("[role=status]").textContent =
+        (this.getAttribute("name") ?? "Partner") + ": " + label + (change ? ". New time " + change.slot : "");
     }
+    this._lastChange = changeKey;
   }
 }
 

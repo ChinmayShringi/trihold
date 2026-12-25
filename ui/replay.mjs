@@ -144,6 +144,13 @@ const board = {
     for (const p of PARTNERS) {
       const card = cards.get(p.id);
       if (hasReplay && plan?.slots?.[p.id]) card.setAttribute("slot", plan.slots[p.id]);
+      // From the second plan on, the replay shows the time of the plan before it as the
+      // previous time. In live mode the page that sends events sets previous-slot itself.
+      if (hasReplay) {
+        const earlier = this.planIndex > 0 ? this.scenario.plans[this.planIndex - 1]?.slots?.[p.id] : null;
+        if (earlier) card.setAttribute("previous-slot", earlier);
+        else card.removeAttribute("previous-slot");
+      }
       card.update(this.model.partners[p.id], now);
     }
     counter.update(this.model, statusText(this.model));

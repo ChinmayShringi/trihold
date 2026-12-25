@@ -269,3 +269,181 @@ test("live mode: events pushed through applyEvent drive the cards", async () => 
   assert.equal((await page.cards())[0].count, "0:04 left", "the countdown runs between events");
   assert.deepEqual(page.errors, []);
 });
+
+// Changed time: previous-slot on booking-card.
+const cardTimes = () =>
+  page.eval(() =>
+    [...document.querySelectorAll("booking-card")].map((c) => {
+      const sr = c.shadowRoot;
+      const prev = sr.querySelector(".previous");
+      return {
+        slot: sr.querySelector(".slot").textContent,
+        newLabel: sr.querySelector(".new-label")?.textContent ?? null,
+        previousShown: !prev.hidden,
+        previousText: prev.textContent,
+        previousStruck: getComputedStyle(prev.querySelector("del")).textDecorationLine,
+        previousOpacity: getComputedStyle(prev).opacity,
+        status: sr.querySelector("[role=status]").textContent,
+        height: +c.getBoundingClientRect().height.toFixed(2),
+        html: sr.querySelector(".ticket").innerHTML,
+      };
+    }),
+  );
+
+// value "same" sets each card's previous-slot to its own slot.
+const setPrevious = (value) =>
+  page.eval((v) => {
+    for (const c of document.querySelectorAll("booking-card")) {
+      if (v === null) c.removeAttribute("previous-slot");
+      else c.setAttribute("previous-slot", v === "same" ? c.getAttribute("slot") : v === "same-padded" ? "  " + c.getAttribute("slot") + " " : v);
+    }
+  }, value);
+
+for (const [name, width, height] of [["desktop", 1280, 800], ["phone", 390, 844]]) {
+  test(name + ": a differing previous-slot shows the new time, a New time label and the struck old time", async () => {
+    await page.viewport(width, height);
+    await page.open("?events=7");
+    // Same slots as the planner uses, with and without the previous time.
+    await page.eval(() => {
+      for (const c of document.querySelectorAll("booking-card")) c.setAttribute("slot", "2027-01-12 14:00");
+    });
+    const before = await cardTimes();
+    const baseHeights = before.map((c) => c.height);
+    await page.eval(() => {
+      document.querySelector("booking-card").setAttribute("previous-slot", "2027-01-12 10:00");
+    });
+    const [card] = await cardTimes();
+    assert.equal(card.newLabel, "New time");
+    assert.match(card.slot, /^New time 2027-01-12 14:00, Riverside Clinic$/);
+    assert.equal(card.previousShown, true);
+    assert.equal(card.previousText, "Previous time 2027-01-12 10:00");
+    assert.match(card.previousStruck, /line-through/);
+    assert.equal(card.previousOpacity, "1", "the old time is not faded");
+    const after = await cardTimes();
+    assert.deepEqual(after.map((c) => c.height), baseHeights, "card height stays the same");
+    // The other cards have no previous-slot and look as before.
+    assert.equal(after[1].html, before[1].html);
+    assert.equal(after[2].previousShown, false);
+  });
+
+  test(name + ": previous-slot absent, empty or equal to slot leaves the card as it was", async () => {
+    await page.viewport(width, height);
+    await page.open("?events=7");
+    const before = await cardTimes();
+    for (const value of ["", "   ", "same", "same-padded"]) {
+      await setPrevious(value);
+      const now = await cardTimes();
+      assert.deepEqual(now.map((c) => c.html), before.map((c) => c.html), "previous-slot " + JSON.stringify(value));
+      assert.ok(now.every((c) => !c.previousShown && c.newLabel === null));
+    }
+    await setPrevious(null);
+    assert.deepEqual((await cardTimes()).map((c) => c.html), before.map((c) => c.html));
+  });
+}
+
+test("removing previous-slot returns the card to its earlier look", async () => {
+  await page.viewport(1280, 800);
+  await page.open("?events=7");
+  const before = await cardTimes();
+  await setPrevious("09:00");
+  assert.ok((await cardTimes()).every((c) => c.previousShown && c.newLabel === "New time"));
+  await setPrevious(null);
+  const restored = await cardTimes();
+  assert.deepEqual(restored.map((c) => c.html), before.map((c) => c.html));
+  assert.deepEqual(restored.map((c) => c.height), before.map((c) => c.height));
+});
+
+test("status announces a changed time once, and not again on countdown ticks", async () => {
+  await page.viewport(1280, 800);
+  await page.open("?events=7");
+  await page.eval(() => {
+    window.__statusWrites = [];
+    for (const c of document.querySelectorAll("booking-card")) {
+      const status = c.shadowRoot.querySelector("[role=status]");
+      new MutationObserver(() => window.__statusWrites.push(c.getAttribute("partner") + ": " + status.textContent))
+        .observe(status, { childList: true, characterData: true, subtree: true });
+    }
+  });
+  await page.eval(() => {
+    const c = document.querySelector('booking-card[partner="clinic"]');
+    c.setAttribute("previous-slot", "09:00");
+  });
+  await new Promise((r) => setTimeout(r, 100));
+  let writes = await page.eval(() => window.__statusWrites.slice());
+  assert.deepEqual(writes, ["clinic: Clinic visit: Held. New time 10:00"]);
+  // Countdown ticks redraw the card without changing the time.
+  const countBefore = (await page.cards())[0].count;
+  await page.eval(() => {
+    const c = document.querySelector('booking-card[partner="clinic"]');
+    c.update({ state: "held", heldAt: 0, expiresAt: 8000 }, 3000);
+    c.update({ state: "held", heldAt: 0, expiresAt: 8000 }, 4000);
+  });
+  await new Promise((r) => setTimeout(r, 100));
+  writes = await page.eval(() => window.__statusWrites.slice());
+  assert.equal(writes.length, 1, "ticks do not announce again: " + writes.join(" | "));
+  assert.notEqual((await page.cards())[0].count, countBefore, "the countdown did tick");
+  // A new slot with the same previous time is a new change, announced once.
+  await page.eval(() => document.querySelector('booking-card[partner="clinic"]').setAttribute("slot", "12:00"));
+  await new Promise((r) => setTimeout(r, 100));
+  writes = await page.eval(() => window.__statusWrites.slice());
+  assert.deepEqual(writes.slice(1), ["clinic: Clinic visit: Held. New time 12:00"]);
+});
+
+test("a released card with a previous time keeps its struck-through look", async () => {
+  await page.viewport(1280, 800);
+  await page.open("?events=15");
+  const before = await cardTimes();
+  await page.eval(() => {
+    for (const c of document.querySelectorAll("booking-card")) {
+      c.setAttribute("previous-slot", "2027-01-12 10:00");
+      c.setAttribute("slot", "2027-01-12 14:00");
+    }
+  });
+  const after = await cardTimes();
+  const looks = await page.cards();
+  assert.deepEqual(looks.map((c) => c.label), ["Released", "Cancelled", "Released"]);
+  const struck = await page.eval(() =>
+    [...document.querySelectorAll("booking-card")].map((c) =>
+      getComputedStyle(c.shadowRoot.querySelector(".slot")).textDecorationLine + "|" +
+      getComputedStyle(c.shadowRoot.querySelector("h3")).textDecorationLine),
+  );
+  assert.ok(struck.every((s) => s === "line-through|line-through"), struck.join(", "));
+  assert.ok(after.every((c) => c.previousShown && /line-through/.test(c.previousStruck)));
+  assert.deepEqual(after.map((c) => c.height), before.map((c) => c.height));
+});
+
+test("replay demo: the second plan sets previous-slot and a restart removes it", async () => {
+  await page.viewport(1280, 800);
+  await page.open("?events=7");
+  assert.deepEqual(
+    await page.eval(() => [...document.querySelectorAll("booking-card")].map((c) => c.getAttribute("previous-slot"))),
+    [null, null, null],
+  );
+  await page.open("?events=22");
+  assert.deepEqual(
+    await page.eval(() => [...document.querySelectorAll("booking-card")].map((c) => [c.getAttribute("slot"), c.getAttribute("previous-slot")])),
+    [["11:30", "10:00"], ["11:30", "10:00"], ["11:10", "09:40"]],
+  );
+  const shown = await cardTimes();
+  assert.ok(shown.every((c) => c.previousShown && c.newLabel === "New time"));
+  await page.open("?events=22");
+  await page.eval(() => document.querySelector("#restart").click());
+  assert.deepEqual(
+    await page.eval(() => [...document.querySelectorAll("booking-card")].map((c) => c.getAttribute("previous-slot"))),
+    [null, null, null],
+  );
+  assert.ok((await cardTimes()).every((c) => !c.previousShown && c.slot.startsWith("Slot ")));
+});
+
+test("phone: with a changed time the three cards and the counter stay on the first screen", async () => {
+  await page.viewport(390, 844);
+  await page.open("?events=22");
+  const box = await page.eval(() => {
+    const cards = document.querySelector("#cards").getBoundingClientRect();
+    const counter = document.querySelector("booking-counter").getBoundingClientRect();
+    return { top: cards.top, bottom: counter.bottom, scrollWidth: document.documentElement.scrollWidth };
+  });
+  assert.ok(box.top >= 0 && box.bottom <= 844, "counter ends at " + box.bottom);
+  assert.equal(box.scrollWidth, 390);
+  assert.ok((await cardTimes()).every((c) => c.previousShown));
+});
