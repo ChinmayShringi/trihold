@@ -118,8 +118,32 @@ export function counts(model) {
   };
 }
 
+// Status line for a plan with one or two services. The four phrases for each count are
+// the ones agreed for partial plans. Other phases keep the three-service wording, which
+// does not name a number of services.
+function partialStatusText(model, states, n) {
+  if (states.every((s) => s === "confirmed")) return n === 2 ? "Both booked" : "Booked";
+  if (states.some((s) => s === "unknown" || s === "silent")) {
+    return n === 2 ? "One did not answer. Marked unknown." : "Service did not answer. Marked unknown.";
+  }
+  if (model.phase === "stopped") {
+    if (model.reason === "declined") return stopText(model.reason);
+    const dropped = states.some((s) => ["released", "cancelled", "expired", "refused"].includes(s));
+    if (dropped) {
+      return n === 2 ? "One dropped out. The other hold was released." : "Hold released.";
+    }
+    return stopText(model.reason);
+  }
+  if (model.phase === "all_held" || states.every((s) => s === "held")) return n === 2 ? "Both held" : "Held";
+  if (model.phase === "confirming") return "Approved. Booking one partner at a time.";
+  if (model.phase === "holding") return "Asking each partner to hold a slot.";
+  return "Nothing held yet.";
+}
+
 export function statusText(model) {
   const states = Object.values(model.partners).map((p) => p.state);
+  // Three services keep the wording below exactly as it was.
+  if (states.length === 1 || states.length === 2) return partialStatusText(model, states, states.length);
   if (states.every((s) => s === "confirmed")) return "All three booked.";
   if (states.some((s) => s === "unknown" || s === "silent")) {
     return "Not all booked, and at least one partner is unknown. Check before relying on this plan.";

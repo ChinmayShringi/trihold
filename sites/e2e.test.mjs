@@ -1,20 +1,29 @@
 // End-to-end tests for the planner and the three partner sites, in headless Chrome.
 // Starts the five local servers and Chrome itself, and stops them at the end.
 // Usage: node sites/e2e.test.mjs
+//        PUBLIC_COPY=1 node sites/e2e.test.mjs    the same checks on the public copy, below a folder
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { buildPublic } from "../scripts/build-public.mjs";
 
-const PATHS = "http://127.0.0.1:8100/planner/";
+// The public copy has its own ports, so both runs can go on at the same time.
+const PUBLIC = Boolean(process.env.PUBLIC_COPY);
+const PATHS = PUBLIC ? "http://127.0.0.1:8200/trihold/planner/" : "http://127.0.0.1:8100/planner/";
 const ORIGINS = "http://127.0.0.1:8110/?layout=origins";
+const LAYOUTS = PUBLIC ? [["public copy", PATHS]] : [["base paths", PATHS], ["separate origins", ORIGINS]];
+const CLINIC = PUBLIC ? "http://127.0.0.1:8200/trihold/clinic/" : "http://127.0.0.1:8111/";
+const STRANGER = PUBLIC ? "http://127.0.0.1:8212/" : "http://127.0.0.1:8112/";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 
 const serve = path.join(import.meta.dirname, "serve.mjs");
 async function startServers() {
-  const servers = [["paths", "8100"], ["site", "planner", "8110"], ["site", "clinic", "8111"], ["site", "interpreter", "8112"], ["site", "ride", "8113"]]
-    .map((args) => spawn(process.execPath, [serve, ...args], { stdio: ["ignore", "pipe", "inherit"] }));
+  const list = PUBLIC
+    ? [["public", await buildPublic(mkdtempSync(path.join(tmpdir(), "trihold-public-"))), "8200"], ["site", "interpreter", "8212"]]
+    : [["paths", "8100"], ["site", "planner", "8110"], ["site", "clinic", "8111"], ["site", "interpreter", "8112"], ["site", "ride", "8113"]];
+  const servers = list.map((args) => spawn(process.execPath, [serve, ...args], { stdio: ["ignore", "pipe", "inherit"] }));
   process.on("exit", () => { for (const child of servers) child.kill(); });
   await Promise.all(servers.map((server) => new Promise((ready, reject) => {
     server.stdout.once("data", ready);
@@ -47,7 +56,7 @@ if (process.argv[2] === undefined) {
 }
 const worker = Number(process.argv[2]);
 
-const port = 9500 + worker * 100 + Math.floor(Math.random() * 100);
+const port = (PUBLIC ? 9800 : 9500) + worker * 100 + Math.floor(Math.random() * 100);
 const profile = mkdtempSync(path.join(tmpdir(), "sites-e2e-"));
 // AGENTS.md rule 9: CHROME, then the macOS app path, then google-chrome.
 function chromeBinary() {
@@ -168,12 +177,17 @@ async function planToConfirmCard(url, script = null) {
   return page;
 }
 
-async function approve(page) {
-  await page.eval("document.getElementById('approve').click()");
+// A question takes no answer in its first half second. The card says when it does.
+const takesAnswers = "document.getElementById('approval').dataset.ready === 'true'";
+async function answer(page, button) {
+  await page.waitFor(takesAnswers);
+  await page.eval(`document.getElementById("${button}").click()`);
 }
+const approve = (page) => answer(page, "approve");
+const decline = (page) => answer(page, "decline");
 
 // 1. No partner frame on load, and none while the contact card waits.
-for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]]) part(async () => {
+for (const [label, url] of LAYOUTS) part(async () => {
   const page = await open(url);
   await sleep(1500);
   const onLoad = await page.eval(framesOnPage);
@@ -189,7 +203,7 @@ for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]
   check(label + ": contact card names address, purpose and slot for each partner", rows.length === 3 && rows.every((r) => r.length === 4 && r.every(Boolean)), rows);
 
   // Decline contact: still no frame.
-  await page.eval("document.getElementById('decline').click()");
+  await decline(page);
   await sleep(800);
   const afterDecline = await page.eval(framesOnPage);
   const text = await page.eval("document.getElementById('result').textContent");
@@ -198,7 +212,7 @@ for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]
 });
 
 // 2. Full plan on base paths and on separate origins.
-for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]]) part(async () => {
+for (const [label, url] of LAYOUTS) part(async () => {
   const page = await planToConfirmCard(url);
   await approve(page);
   await page.waitFor(cardTitle + ".startsWith('Confirm')", 20000);
@@ -227,7 +241,7 @@ part(async () => {
   await page.waitFor(cardTitle + ".startsWith('Confirm')", 20000);
   const saved = [];
   for (const p of ["clinic", "interpreter", "ride"]) saved.push(await partnerFrame(page, p));
-  await page.eval("document.getElementById('decline').click()");
+  await decline(page);
   await page.waitFor("window.__planner.last !== null", 20000);
   const last = await page.eval("(({outcome, booked, stranded}) => ({outcome, booked, stranded}))(window.__planner.last)");
   const states = [];
@@ -276,7 +290,8 @@ part(async () => {
 
 // 6. Storage stays unused in the partner frames too.
 part(async () => {
-  const page = await planToConfirmCard(ORIGINS);
+  const [label, url] = LAYOUTS.at(-1);
+  const page = await planToConfirmCard(url);
   await approve(page);
   await page.waitFor(cardTitle + ".startsWith('Confirm')", 20000);
   const stored = {};
@@ -284,7 +299,7 @@ part(async () => {
     const f = await partnerFrame(page, p);
     stored[p] = await inFrame(f, "localStorage.length + sessionStorage.length");
   }
-  check("separate origins: partner frames use no localStorage or sessionStorage", Object.values(stored).every((n) => n === 0), stored);
+  check(label + ": partner frames use no localStorage or sessionStorage", Object.values(stored).every((n) => n === 0), stored);
   await page.close();
 });
 
@@ -293,21 +308,21 @@ part(async () => {
   const planner = await open(PATHS);
   const answer = await planner.eval(`(async () => {
     const frame = document.createElement("iframe");
-    frame.src = "http://127.0.0.1:8111/";
+    frame.src = ${JSON.stringify(CLINIC)};
     document.body.append(frame);
     await new Promise((r) => frame.onload = r);
     const replies = [];
     window.addEventListener("message", (e) => { if (e.data && e.data.channel === "all-or-none") replies.push(e.data); });
     // The planner origin is listed, but this message is sent from the planner, which is the parent. Expect an answer.
-    frame.contentWindow.postMessage({ channel: "all-or-none", kind: "request", id: 1, action: "hold", slot: "2027-01-13 10:00", idempotencyKey: "k1" }, "http://127.0.0.1:8111");
+    frame.contentWindow.postMessage({ channel: "all-or-none", kind: "request", id: 1, action: "hold", slot: "2027-01-13 10:00", idempotencyKey: "k1" }, ${JSON.stringify(new URL(CLINIC).origin)});
     await new Promise((r) => setTimeout(r, 800));
     const held = replies.find((m) => m.kind === "reply" && m.id === 1);
-    frame.contentWindow.postMessage({ channel: "all-or-none", kind: "request", id: 2, action: "confirm", holdId: held && held.reply.holdId, idempotencyKey: "k2" }, "http://127.0.0.1:8111");
+    frame.contentWindow.postMessage({ channel: "all-or-none", kind: "request", id: 2, action: "confirm", holdId: held && held.reply.holdId, idempotencyKey: "k2" }, ${JSON.stringify(new URL(CLINIC).origin)});
     await new Promise((r) => setTimeout(r, 800));
-    frame.contentWindow.postMessage({ channel: "all-or-none", kind: "request", id: 3, action: "release", holdId: held && held.reply.holdId, idempotencyKey: "k3" }, "http://127.0.0.1:8111");
+    frame.contentWindow.postMessage({ channel: "all-or-none", kind: "request", id: 3, action: "release", holdId: held && held.reply.holdId, idempotencyKey: "k3" }, ${JSON.stringify(new URL(CLINIC).origin)});
     await new Promise((r) => setTimeout(r, 800));
-    frame.contentWindow.postMessage({ channel: "all-or-none", kind: "request", id: 4, action: "hold", slot: "2027-01-12 03:00", idempotencyKey: "k4" }, "http://127.0.0.1:8111");
-    frame.contentWindow.postMessage({ channel: "all-or-none", kind: "request", id: 5, action: "times" }, "http://127.0.0.1:8111");
+    frame.contentWindow.postMessage({ channel: "all-or-none", kind: "request", id: 4, action: "hold", slot: "2027-01-12 03:00", idempotencyKey: "k4" }, ${JSON.stringify(new URL(CLINIC).origin)});
+    frame.contentWindow.postMessage({ channel: "all-or-none", kind: "request", id: 5, action: "times" }, ${JSON.stringify(new URL(CLINIC).origin)});
     await new Promise((r) => setTimeout(r, 800));
     const confirm = replies.find((m) => m.kind === "reply" && m.id === 2);
     const release = replies.find((m) => m.kind === "reply" && m.id === 3);
@@ -322,15 +337,15 @@ part(async () => {
     { notOffered: answer.notOffered, times: answer.times });
   await planner.close();
 
-  const stranger = await open("http://127.0.0.1:8112/");
+  const stranger = await open(STRANGER);
   const ignored = await stranger.eval(`(async () => {
     const frame = document.createElement("iframe");
-    frame.src = "http://127.0.0.1:8111/";
+    frame.src = ${JSON.stringify(CLINIC)};
     document.body.append(frame);
     await new Promise((r) => frame.onload = r);
     const replies = [];
     window.addEventListener("message", (e) => { if (e.data && e.data.channel === "all-or-none" && e.data.kind === "reply") replies.push(e.data); });
-    frame.contentWindow.postMessage({ channel: "all-or-none", kind: "request", id: 7, action: "hold", slot: "stranger-slot", idempotencyKey: "s1" }, "http://127.0.0.1:8111");
+    frame.contentWindow.postMessage({ channel: "all-or-none", kind: "request", id: 7, action: "hold", slot: "stranger-slot", idempotencyKey: "s1" }, ${JSON.stringify(new URL(CLINIC).origin)});
     await new Promise((r) => setTimeout(r, 1000));
     return replies.length;
   })()`);
@@ -347,7 +362,7 @@ part(async () => {
 });
 
 // 9. The booking board from ui/ follows the live coordinator events, and held events carry expiresAt.
-for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]]) part(async () => {
+for (const [label, url] of LAYOUTS) part(async () => {
   const page = await planToConfirmCard(url);
   await approve(page);
   await page.waitFor(cardTitle + ".startsWith('Confirm')", 20000);
@@ -402,7 +417,7 @@ part(async () => {
   for (const text of ["n", " ", "k"]) await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: text, text }, page.sessionId);
   const typed = await page.eval("document.getElementById('request').value");
   check("every key types into the request box", typed === "n k", { typed });
-  await page.eval("document.getElementById('start').click()");
+  await page.eval("document.getElementById('request').value = 'all three'; document.getElementById('start').click()");
   await page.waitFor(cardShown);
   await approve(page);
   await page.waitFor(cardTitle + ".startsWith('Confirm')", 20000);
@@ -424,7 +439,7 @@ part(async () => {
   await sleep(200);
   const question = await page.eval(cardTitle);
   check("the confirm question goes away when a partner cancels", question === "Look for a later time?", { question });
-  await page.eval("document.getElementById('decline').click()");
+  await decline(page);
   await page.waitFor("!document.getElementById('start').disabled");
 
   // A second plan on the same page starts from a clean board and books everything.
@@ -471,7 +486,7 @@ async function fromPartners(frames, expression) {
 const cancelHeld = (frame) => inFrame(frame, "window.__partner.cancel(window.__partner.snapshot().find(h => h.state === 'held').holdId)");
 const holdStates = "window.__partner.snapshot().map(h => h.slot + ' ' + h.state)";
 
-for (const [label, url] of [["base paths", PATHS], ["separate origins", ORIGINS]]) part(async () => {
+for (const [label, url] of LAYOUTS) part(async () => {
   const { page, frames } = await planHeld(url);
   // The way a person does it: the Cancel button on the interpreter's own page.
   await inFrame(frames.interpreter, "[...document.querySelectorAll('#holds button')].find(b => b.textContent === 'Cancel this hold').click()");
@@ -515,7 +530,7 @@ part(async () => {
   const { page, frames } = await planHeld(PATHS);
   await cancelHeld(frames.clinic);
   await waitForQuestion(page, LATER);
-  await page.eval("document.getElementById('decline').click()");
+  await decline(page);
   await page.waitFor("!document.getElementById('start').disabled");
   await sleep(500);
   const asked = await fromPartners(frames, "window.__asked.join()");
@@ -552,7 +567,7 @@ part(async () => {
 
 // 15. A partner that never shares its times cannot block the page.
 part(async () => {
-  const deaf = "if (location.pathname.startsWith('/ride/')) window.addEventListener('message', (e) => { if (e.data?.action === 'times') e.stopImmediatePropagation(); })";
+  const deaf = "if (location.pathname.includes('/ride/')) window.addEventListener('message', (e) => { if (e.data?.action === 'times') e.stopImmediatePropagation(); })";
   const { page, frames } = await planHeld(PATHS, deaf);
   await cancelHeld(frames.interpreter);
   await waitForQuestion(page, LATER);
@@ -572,7 +587,7 @@ part(async () => {
   check("a partner's Cancel button is not replaced while nothing changes", kept);
   const seen = await page.eval("[...document.querySelectorAll('#frames iframe')].map(f => f.getBoundingClientRect()).every(b => b.width > 200 && b.height > 100)");
   check("the partner pages can be opened and seen on the planner", seen);
-  await page.eval("document.getElementById('decline').click()");
+  await decline(page);
   await page.waitFor("!document.getElementById('start').disabled");
   check("no later time is offered after the user declines", !(await page.eval(cardShown)) && (await page.eval(resultText)) === "declined: 0 booked, 0 stranded");
   await page.close();
@@ -767,6 +782,239 @@ part(async () => {
         m.row.top >= 0 && m.row.bottom <= m.innerHeight && m.button.top >= 0 && m.button.bottom <= m.innerHeight,
       detail);
   }
+  await page.close();
+});
+
+// 19. The request decides the plan: who is contacted, and when. Plain code reads it, no model.
+const cardRows = "[...document.querySelectorAll('#approval-rows tr')].map(r => [...r.children].map(c => c.textContent))";
+const leftOut = "[...document.querySelectorAll('booking-card[not-needed]')].map(c => c.getAttribute('partner')).join()";
+const framePartners = "[...document.querySelectorAll('iframe[data-partner]')].map(f => f.dataset.partner).sort().join()";
+const type = (page, text) => page.eval("document.getElementById('request').value = " + JSON.stringify(text) + "; document.getElementById('start').click()");
+const planEnded = "!document.getElementById('start').disabled";
+const problemShown = "document.getElementById('request-problem').textContent";
+
+for (const [label, url] of LAYOUTS) part(async () => {
+  const page = await open(url);
+  await type(page, "Clinic visit with an interpreter, no ride");
+  await waitForQuestion(page, "Contact these partners?");
+  const asked = { rows: await page.eval(cardRows), leftOut: await page.eval(leftOut) };
+  await approve(page);
+  await waitForQuestion(page, "Confirm these bookings?");
+  const loaded = await page.eval(framePartners);
+  await approve(page);
+  await page.waitFor(planEnded, 20000);
+  const end = { text: await page.eval(resultText), order: await page.eval("window.__planner.last.events.filter(e => e.event === 'confirmed').map(e => e.partner).join()") };
+  check(label + ": a request without a ride never contacts the ride service, and books the other two",
+    asked.rows.length === 2 && !asked.rows.flat().some((text) => /ride/i.test(text)) && asked.leftOut === "ride" && loaded === "clinic,interpreter" &&
+      end.text === "confirmed: 2 booked, 0 stranded" && end.order === "interpreter,clinic", { asked, loaded, end });
+  // The next request starts from nothing.
+  await type(page, "everything please");
+  await waitForQuestion(page, "Contact these partners?");
+  check(label + ": the next request can ask for all three again", (await page.eval(cardRows)).length === 3 && (await page.eval(leftOut)) === "" && (await page.eval(framesOnPage)) === 0);
+  await page.close();
+});
+
+part(async () => {
+  const page = await open(PATHS);
+  await type(page, "clinic and a ride, not before 11 am");
+  await waitForQuestion(page, "Contact these partners?");
+  const first = await page.eval(cardRows);
+  const tickets = await page.eval("[...document.querySelectorAll('booking-card:not([not-needed])')].map(c => c.getAttribute('slot')).join()");
+  check("until a time is found, the tickets show the time asked for and not the planned one", tickets === "from 11:00,from 11:00", tickets);
+  check("the contact card says which time was understood, before anyone is contacted",
+    first.length === 2 && first.every((row) => row[3] === "To fit your time: from 11:00") && (await page.eval(framesOnPage)) === 0, first);
+  await approve(page);
+  await waitForQuestion(page, "Confirm these bookings?");
+  const times = await page.eval(cardTimes);
+  check("two services meet at 11:30, earlier than all three could, and no old time is shown",
+    times.clinic.join() === "2027-01-12 11:30," && times.ride.join() === "2027-01-12 11:00,", times);
+  await decline(page);
+  await page.waitFor(planEnded, 20000);
+  await page.close();
+});
+
+part(async () => {
+  const page = await open(PATHS);
+  await type(page, "all three after 1 pm");
+  await waitForQuestion(page, "Contact these partners?");
+  await approve(page);
+  await waitForQuestion(page, "Confirm these bookings?");
+  const times = await page.eval(cardTimes);
+  await cancelHeld(await partnerFrame(page, "interpreter"));
+  await waitForQuestion(page, LATER);
+  await approve(page);
+  await page.waitFor(planEnded, 20000);
+  check("the time asked for still holds after a cancel: the next morning is not offered",
+    times.clinic[0] === "2027-01-12 14:00" && times.ride[0] === "2027-01-12 13:30" && (await page.eval(resultText)) === "released: 0 booked, 0 stranded. No later time suits everyone.",
+    { times, text: await page.eval(resultText) });
+  await page.close();
+});
+
+part(async () => {
+  const page = await open(PATHS);
+  const answers = {};
+  for (const text of ["a haircut", "clinic and ride, but not on Jan 12", "clinic tomorrow", "<img src=x onerror=\"window.__hacked = 1\"> 7"]) {
+    await type(page, text);
+    await page.waitFor(planEnded + " && " + problemShown + " !== ''", 10000);
+    answers[text] = await page.eval(problemShown);
+  }
+  const quiet = { card: await page.eval(cardShown), frames: await page.eval(framesOnPage), hacked: await page.eval("window.__hacked ?? null"), images: await page.eval("document.querySelectorAll('#request-problem img').length") };
+  check("a request it does not understand is answered in words, and nobody is contacted",
+    Object.values(answers).every((text) => text.endsWith("No partner was contacted.")) && answers["a haircut"].startsWith("No matching service found. Try: ") &&
+      answers["clinic tomorrow"].startsWith('I do not understand "tomorrow".') && !quiet.card && quiet.frames === 0, { answers, quiet });
+  check("text typed into the request box is never run as code", quiet.hacked === null && quiet.images === 0, quiet);
+  const phone = [390, 844];
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: phone[0], height: phone[1], deviceScaleFactor: 1, mobile: true }, page.sessionId);
+  await type(page, "a haircut");
+  await page.waitFor(planEnded + " && " + problemShown + " !== ''", 10000);
+  const place = await page.eval("(() => { const r = document.getElementById('request-problem').getBoundingClientRect(); const box = document.getElementById('request').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height, below: r.top - box.bottom, wide: document.documentElement.scrollWidth }; })()");
+  check("on a phone the answer is right under the request, not below the fold", place.height > 0 && place.top >= 0 && place.bottom <= phone[1] / 2 && place.below < 80 && place.wide === phone[0], place);
+  await cdp.send("Emulation.clearDeviceMetricsOverride", {}, page.sessionId);
+  // The example a lost visitor is offered must itself work.
+  const example = /Try: "([^"]+)"/;
+  const offered = { message: example.exec(answers["a haircut"])?.[1], placeholder: example.exec(await page.eval("document.getElementById('request').placeholder"))?.[1] };
+  await type(page, offered.message ?? "");
+  await waitForQuestion(page, "Contact these partners?");
+  await approve(page);
+  await waitForQuestion(page, "Confirm these bookings?");
+  check("the example offered to a lost visitor can be booked", offered.message === offered.placeholder && (await page.eval(cardTimes)).clinic[0] === "2027-01-12 14:00" && (await page.eval(leftOut)) === "ride", offered);
+  await decline(page);
+  await page.waitFor(planEnded, 20000);
+  await type(page, "clinic and interpreter on Friday");
+  await waitForQuestion(page, "Contact these partners?");
+  await approve(page);
+  await page.waitFor(planEnded, 20000);
+  check("a day without open times ends in words, with nothing held",
+    (await page.eval(resultText)) === "No open time suits everyone. You asked for a time on 2027-01-15. Nothing was held.", await page.eval(resultText));
+  await page.close();
+});
+
+part(async () => {
+  const page = await open(PATHS);
+  const pressEnter = async () => {
+    await page.eval("document.getElementById('request').focus()");
+    for (const kind of ["keyDown", "keyUp"]) await cdp.send("Input.dispatchKeyEvent", { type: kind, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: kind === "keyDown" ? "\r" : undefined }, page.sessionId);
+  };
+  await page.eval("document.getElementById('request').value = 'a haircut'");
+  await pressEnter();
+  await page.waitFor(problemShown + " !== ''", 5000).catch(() => {});
+  const told = await page.eval(problemShown);
+  await page.eval("document.getElementById('request').value = 'clinic and ride'");
+  await pressEnter();
+  await page.waitFor(cardShown, 5000).catch(() => {});
+  const asked = { rows: (await page.eval(cardRows)).length, problem: await page.eval(problemShown), hidden: await page.eval("document.getElementById('request-problem').hidden") };
+  await pressEnter();
+  await sleep(200);
+  check("Enter in the request box starts a plan, and only one", told !== "" && asked.rows === 2 && asked.problem === "" && asked.hidden && (await page.eval(framesOnPage)) === 0 && (await page.eval(cardTitle)) === "Contact these partners?", { told, asked });
+  await page.close();
+});
+
+// 20. The assistant can fill in a request. It cannot approve, and it cannot start a second plan.
+part(async () => {
+  const page = await open(PATHS);
+  const call = (name, input) => page.eval(`(async () => {
+    const { registerActions } = await import("./site-actions.js");
+    const all = {};
+    registerActions({ register: (action) => { all[action.name] = action; } });
+    window.__effects = Object.fromEntries(Object.values(all).map((action) => [action.name, action.effect]));
+    return all[${JSON.stringify(name)}].execute(${JSON.stringify(input)});
+  })()`);
+  const refused = await call("prepare_plan", { request: "a haircut" });
+  const prepared = await call("prepare_plan", { request: "clinic visit and interpreter, no ride" });
+  await sleep(800);
+  const state = { effects: await page.eval("window.__effects"), typed: await page.eval("document.getElementById('request').value"), title: await page.eval(cardTitle), card: await page.eval(cardShown), frames: await page.eval(framesOnPage) };
+  check("the assistant's request shows the same approval card and contacts nobody",
+    refused.ok === false && refused.reason.startsWith("No matching service found.") && prepared.ok === true && prepared.partners.length === 2 && state.card &&
+      state.title === "Contact these partners?" && state.frames === 0 && state.typed === "clinic visit and interpreter, no ride", { refused, prepared, state });
+  check("none of the assistant's actions can approve, hold, confirm or release",
+    JSON.stringify(state.effects) === JSON.stringify({ get_site_state: "read", prepare_plan: "write" }), state.effects);
+  const second = await call("prepare_plan", { request: "everything" });
+  check("the assistant cannot replace a plan that is waiting for the visitor", second.ok === false && second.reason.startsWith("A plan is already running") && (await page.eval(cardRows)).length === 2, second);
+  const told = await call("get_site_state", {});
+  check("the assistant can read what is in the plan", told.partners.filter((p) => p.inThisPlan).map((p) => p.id).sort().join() === "clinic,interpreter" && told.request === "clinic visit and interpreter, no ride", told);
+  await page.close();
+});
+
+// 21. Real presses by mouse, finger and Enter key. One press answers one question. The second half of a
+// double click or a double tap, and an Enter key held down, must not answer the question after it.
+const middleOf = async (page, id) => ({ id, ...(await page.eval(`(() => {
+  const button = document.getElementById("${id}");
+  button.scrollIntoView({ block: "center" });
+  const box = button.getBoundingClientRect();
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+})()`)) });
+async function clickAt(page, { x, y }, clickCount = 1) {
+  for (const type of ["mousePressed", "mouseReleased"]) await cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount }, page.sessionId);
+}
+async function tapAt(page, { x, y }) {
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }, page.sessionId);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }, page.sessionId);
+}
+const twice = (press) => async (page, at) => { await press(page, at, 1); await sleep(150); await press(page, at, 2); };
+// The focus is put back before each key, so the check does not depend on where a browser leaves it.
+async function enterOn(page, { id }, repeatForMs = 0) {
+  const key = async (type, autoRepeat = false) => {
+    await page.eval(`document.getElementById("${id}").focus()`);
+    await cdp.send("Input.dispatchKeyEvent", { type, autoRepeat, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : undefined }, page.sessionId);
+  };
+  await key("keyDown");
+  for (const end = Date.now() + repeatForMs; Date.now() < end; await sleep(40)) await key("keyDown", true);
+  await key("keyUp");
+}
+const PRESSES = [
+  { one: "a click", many: "a double click", press: clickAt, pressMany: twice(clickAt) },
+  { one: "a tap", many: "a double tap on a phone", press: tapAt, pressMany: twice(tapAt), phone: true },
+  { one: "the Enter key", many: "an Enter key held down", press: (page, at) => enterOn(page, at), pressMany: (page, at) => enterOn(page, at, 1500) },
+];
+const AT_NEW_TIME = "Confirm these bookings at the new time?";
+
+for (const { one, many, press, pressMany, phone } of PRESSES) part(async () => {
+  const page = await open(PATHS);
+  await viewport(page, ...(phone ? [390, 844] : [1280, 800]), false);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: Boolean(phone) }, page.sessionId);
+  const answerWith = async (how, id, ...more) => {
+    await page.waitFor(takesAnswers);
+    await how(page, await middleOf(page, id), ...more);
+  };
+  const toConfirm = async () => {
+    await page.eval("document.getElementById('start').click()");
+    await waitForQuestion(page, "Contact these partners?");
+    await answerWith(press, "approve");
+    await waitForQuestion(page, "Confirm these bookings?");
+  };
+  const ends = {};
+  for (const id of ["approve", "decline"]) {
+    await toConfirm();
+    await answerWith(press, id);
+    await page.waitFor(planEnded, 20000);
+    ends[id] = await page.eval(resultText);
+  }
+  check(one + " is enough for each answer, Approve and Decline",
+    ends.approve === "confirmed: 3 booked, 0 stranded" && ends.decline === "declined: 0 booked, 0 stranded", ends);
+
+  await toConfirm();
+  await cancelHeld(await partnerFrame(page, "interpreter"));
+  await waitForQuestion(page, LATER);
+  await answerWith(pressMany, "approve");
+  await page.waitFor(planEnded + " || " + cardShown + " && " + cardTitle + " === " + JSON.stringify(AT_NEW_TIME), 20000);
+  await sleep(700);
+  const after = { waiting: await page.eval(cardShown), question: await page.eval(cardTitle), tally: await page.eval(tally) };
+  check(many + " answers one question: the next one still waits, and nothing is booked", after.waiting && after.tally === "0,0", after);
+  // With a slow double click speed in the system settings, this press still counts as the third of a series.
+  if (after.waiting) await answerWith(press, "approve", 3);
+  await page.waitFor(planEnded, 20000);
+  check("after " + many + ", one more press answers the next question", after.waiting && (await page.eval(tally)) === "3,0", await page.eval(resultText));
+  await page.close();
+});
+
+// 22. The public copy lists no separate addresses. Asking for them must still find the partners beside the planner.
+if (PUBLIC) part(async () => {
+  const page = await planToConfirmCard(PATHS + "?layout=origins");
+  const addresses = (await page.eval(cardRows)).map((row) => row[1]);
+  await approve(page);
+  await page.waitFor(planEnded + " || " + cardTitle + ".startsWith('Confirm')", 20000);
+  const held = await page.eval(look);
+  check("the address of the local test setup works on the public copy too", held === "held,held,held", { addresses, held, text: await page.eval(resultText) });
   await page.close();
 });
 

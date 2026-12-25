@@ -8,10 +8,11 @@
 // Partners may start at different times: a ride leaves before the visit begins. The whole
 // plan moves by one number of minutes, so those gaps stay the same.
 //
-//   laterTime({ wanted, open, tried })
+//   laterTime({ wanted, open, tried, accept })
 //     wanted  partner id -> the time first asked for, "YYYY-MM-DD HH:MM"
 //     open    partner id -> that partner's list of open times
 //     tried   minutes later that were already tried, never offered again
+//     accept  optional (slots) => boolean, asked about each whole plan. Only accepted ones count
 //   returns { minutesLater, slots: partner id -> time }, or null when nothing fits.
 //
 // Times are the partners' own local clock times. A plan is assumed to stay in one time zone
@@ -41,7 +42,7 @@ export function dropouts(result) {
   return result.partners.filter((p) => p.state === "cancelled" || p.state === "refused");
 }
 
-export function laterTime({ wanted, open, tried = [] }) {
+export function laterTime({ wanted, open, tried = [], accept = () => true }) {
   const ids = Object.keys(wanted);
   if (ids.length === 0) throw new TypeError("laterTime needs at least one partner");
   const starts = new Map();
@@ -52,11 +53,9 @@ export function laterTime({ wanted, open, tried = [] }) {
     starts.set(id, start);
     return new Set(open[id].map(toMinutes).filter((time) => time !== null).map((time) => time - start));
   });
-  const fits = [...moves[0]].filter((move) => move > 0 && !tried.includes(move) && moves.every((set) => set.has(move)));
+  const slotsAt = (move) => Object.fromEntries(ids.map((id) => [id, toText(starts.get(id) + move)]));
+  const fits = [...moves[0]].filter((move) => move > 0 && !tried.includes(move) && moves.every((set) => set.has(move)) && accept(slotsAt(move)));
   if (fits.length === 0) return null;
   const minutesLater = fits.reduce((a, b) => Math.min(a, b));
-  return {
-    minutesLater,
-    slots: Object.fromEntries(ids.map((id) => [id, toText(starts.get(id) + minutesLater)])),
-  };
+  return { minutesLater, slots: slotsAt(minutesLater) };
 }

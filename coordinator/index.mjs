@@ -100,6 +100,7 @@ export function coordinate(partners, options = {}) {
   let resolveResult;
   const resultPromise = new Promise((r) => (resolveResult = r));
   let resultSent = false;
+  let expiryTimer = null;
   let batching = false;
 
   function emit(part, event, detail) {
@@ -134,13 +135,14 @@ export function coordinate(partners, options = {}) {
     const key = planId + ":" + part.id + ":" + action + (action === "hold" ? "" : ":" + holdId);
     let attempts = 0;
     let answered = false;
+    let timer = null; // of the latest attempt; the earlier ones have run out
     const attemptOnce = () => {
       if (answered) return;
       if (action === "hold" && (phase === "done" || part.holdAnswered)) return;
       attempts += 1;
       const attempt = attempts;
-      const rec = { timer: null, timedOut: false, answered: false };
-      rec.timer = clock.setTimeout(() => {
+      const rec = { timedOut: false, answered: false };
+      timer = clock.setTimeout(() => {
         rec.timedOut = true;
         if (rec.answered || answered) return;
         emit(part, action + "_timeout", "attempt " + attempt);
@@ -161,7 +163,7 @@ export function coordinate(partners, options = {}) {
         }
         rec.answered = true;
         answered = true;
-        if (!rec.timedOut) clock.clearTimeout(rec.timer);
+        clock.clearTimeout(timer);
       };
       const call = {
         planId,
@@ -457,18 +459,20 @@ export function coordinate(partners, options = {}) {
     if (parts.some((p) => p.confirmSent && p.state === "held" && p.holds.get(p.holdId) === "held")) return;
     if (!resultSent) {
       resultSent = true;
+      clock.clearTimeout(expiryTimer);
       const snap = snapshot();
       snap.snapshot = snapshot;
       resolveResult(snap);
     }
   }
 
-  // Expiry is checked on a timer while holds are outstanding before confirming.
+  // Expiry is checked on one timer while holds are outstanding before confirming.
   function watchExpiry() {
+    clock.clearTimeout(expiryTimer);
     const held = parts.filter((p) => p.state === "held" && p.expiresAt != null);
     if (held.length === 0 || (phase !== "holding" && phase !== "approving")) return;
     const next = Math.min(...held.map((p) => p.expiresAt));
-    clock.setTimeout(() => {
+    expiryTimer = clock.setTimeout(() => {
       if (phase !== "holding" && phase !== "approving") return;
       const stale = parts.find((p) => p.state === "held" && clock.now() >= p.expiresAt);
       if (stale) {

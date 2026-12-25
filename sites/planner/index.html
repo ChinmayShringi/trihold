@@ -12,9 +12,10 @@
     <meta name="twitter:card" content="summary">
     <meta name="twitter:title" content="Trihold: Synthetic planner">
     <meta name="twitter:description" content="Trihold. Synthetic demo. Plans a clinic visit, a sign language interpreter and an accessible ride together: all three are held first and confirmed only when all are held and you approve.">
-    <link rel="stylesheet" href="/ui/styles.css">
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="../ui/styles.css">
     <link rel="stylesheet" href="./styles.css">
-    <script type="module" src="/ui/replay.mjs"></script>
+    <script type="module" src="../ui/replay.mjs"></script>
     <script type="module" src="./site.js"></script>
     <script type="module" src="./planner.js"></script>
   </head>
@@ -24,8 +25,9 @@
       <p class="intro">Synthetic demo. Plans a clinic visit, a sign language interpreter and an accessible ride together. All three are held first, and confirmed only when all are held and you approve. If one drops out, the others are released and you can look for a later time that suits all three.</p>
       <div class="request-box">
         <label for="request">What do you need?</label>
-        <input id="request" value="Clinic visit with a sign language interpreter and an accessible ride">
+        <input id="request" value="Clinic visit with a sign language interpreter and an accessible ride" placeholder='Try: "Clinic visit and interpreter after 1 pm, no ride"'>
         <button id="start" type="button">Plan</button>
+        <p id="request-problem" role="alert" hidden></p>
       </div>
       <section id="approval" hidden aria-labelledby="approval-title">
         <h2 id="approval-title"></h2>
@@ -63,8 +65,8 @@
       </details>
       <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
         <h2 id="assistant-heading">Ask the planner</h2>
-        <p>The assistant can read this plan's synthetic partner list and explain a result.</p>
-        <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. The assistant only reads and explains. It does not hold, confirm or release anything.</p>
+        <p>Tell the assistant what you need, or ask it to explain a result.</p>
+        <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. The assistant can fill in the request box and explain a result. Only you can approve. It does not hold, confirm or release anything.</p>
         <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
         <div id="agent-app">
           <div data-ns-slot="header"></div>

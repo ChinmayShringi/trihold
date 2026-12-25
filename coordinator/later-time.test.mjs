@@ -136,3 +136,14 @@ test("no later time is looked for while something may still be booked or held", 
     assert.deepEqual(await dropoutsAfter(behaviour, options), [], name);
   }
 });
+
+test("offers only times the caller accepts, and looks further when the first ones are not", () => {
+  const wanted = { clinic: "2027-01-12 10:00", ride: "2027-01-12 09:30" };
+  const open = { clinic: ["2027-01-12 11:30", "2027-01-12 14:00", "2027-01-13 10:00"], ride: ["2027-01-12 11:00", "2027-01-12 13:30", "2027-01-13 09:30"] };
+  const seen = [];
+  const accept = (slots) => { seen.push(slots.clinic); return slots.clinic >= "2027-01-12 13:00"; };
+  assert.deepEqual(laterTime({ wanted, open, accept }), { minutesLater: 240, slots: { clinic: "2027-01-12 14:00", ride: "2027-01-12 13:30" } });
+  assert.ok(seen.includes("2027-01-12 11:30"), "accept is asked about the whole plan, not one partner");
+  assert.equal(laterTime({ wanted, open, accept: () => false }), null);
+  assert.equal(laterTime({ wanted, open }).minutesLater, 90, "without accept nothing changes");
+});

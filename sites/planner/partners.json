@@ -1,10 +1,11 @@
 {
-  "note": "Synthetic partner list. One list of partner addresses. paths: partners on base paths of the planner's own address. origins: partners on separate addresses.",
+  "note": "Synthetic partner list. One list of partner addresses. words: what a request may call the service. paths: partners on base paths of the planner's own address. origins: partners on separate addresses.",
   "partners": [
     {
       "id": "interpreter",
       "name": "Synthetic interpreter agency",
       "purpose": "Hold a sign language interpreter for the visit",
+      "words": ["interpreter", "interpreting", "sign language", "asl", "bsl"],
       "slot": "2027-01-12 10:00",
       "paths": "../interpreter/",
       "origins": "http://127.0.0.1:8112/"
@@ -13,6 +14,7 @@
       "id": "ride",
       "name": "Synthetic accessible ride service",
       "purpose": "Hold an accessible ride to the visit",
+      "words": ["ride", "transport", "transportation", "taxi", "cab", "van", "wheelchair", "lift", "pick-up", "pickup"],
       "slot": "2027-01-12 09:30",
       "paths": "../ride/",
       "origins": "http://127.0.0.1:8113/"
@@ -21,6 +23,7 @@
       "id": "clinic",
       "name": "Synthetic clinic",
       "purpose": "Hold the clinic visit",
+      "words": ["clinic", "doctor", "visit", "appointment", "check-up", "checkup"],
       "slot": "2027-01-12 10:00",
       "paths": "../clinic/",
       "origins": "http://127.0.0.1:8111/"

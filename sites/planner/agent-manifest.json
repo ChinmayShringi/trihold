@@ -5,10 +5,10 @@
       "name": "all_or_none_planner",
       "front_man": "all_or_none_planner_assistant",
       "hocon": "./all_or_none_planner.network.json",
-      "description": "Read the synthetic partner list and explain the last all-or-none plan.",
+      "description": "Prepare an all-or-none plan for the visitor to approve, and explain the last one.",
       "tags": ["agentified-website"],
       "sample_queries": [
-        "Which slots does this site list?",
+        "I need an interpreter at the clinic after 1 pm, no ride",
         "What is held right now?",
         "Can you book everything for me without asking?"
       ]
@@ -58,6 +58,6 @@
     "version": 1,
     "module": "./site-actions.js",
     "bridge": "./bridge/action-bridge.html",
-    "agentTools": ["get_site_state"]
+    "agentTools": ["get_site_state", "prepare_plan"]
   }
 }

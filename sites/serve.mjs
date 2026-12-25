@@ -3,8 +3,10 @@
 //   node sites/serve.mjs paths [port]            planner, clinic, interpreter and ride on
 //                                               base paths of one address (default 8100)
 //   node sites/serve.mjs site <name> [port]      one site at the root of its own address
-// The planner imports the coordinator from /coordinator/index.mjs and the booking board
-// from /ui/replay.mjs, so every planner address also serves coordinator/ and ui/ there.
+//   node sites/serve.mjs public <folder> [port]  a public copy, made by scripts/build-public.mjs,
+//                                               below /trihold/ as on a project page
+// The planner imports the coordinator from ../coordinator/index.mjs and the booking board
+// from ../ui/replay.mjs, so every planner address also serves coordinator/ and ui/ there.
 import http from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
@@ -42,7 +44,10 @@ function routesFor() {
       label: a,
     };
   }
-  console.error("usage: node sites/serve.mjs paths [port] | site <planner|clinic|interpreter|ride> [port]");
+  if (mode === "public" && a) {
+    return { port: Number(b || 8100), routes: [["/trihold/", path.resolve(a)]], label: "public" };
+  }
+  console.error("usage: node sites/serve.mjs paths [port] | site <planner|clinic|interpreter|ride> [port] | public <folder> [port]");
   process.exit(2);
 }
 

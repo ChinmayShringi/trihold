@@ -15,6 +15,7 @@ function fakeClock() {
       return id;
     },
     clearTimeout: (id) => timers.delete(id),
+    timers: () => timers.size,
     async advance(ms) {
       await flush();
       const end = t + ms;
@@ -669,3 +670,18 @@ for (const expiresAt of ["soon", NaN, Infinity, {}, 1e15]) {
     assert.equal((await pending).outcome, "confirmed");
   });
 }
+
+test("a plan that has ended leaves no timer running, so a script that uses it can exit", async () => {
+  const lasting = { expiresAt: 300000 };
+  const ways = {
+    confirmed: [lasting],
+    declined: [lasting, async () => false],
+    released: [{ ...lasting, hold: "refuse" }],
+  };
+  for (const [outcome, [script, beforeConfirm]] of Object.entries(ways)) {
+    const clock = fakeClock();
+    const result = await coordinate([partner("clinic", lasting, clock), partner("interpreter", script, clock)], { clock, beforeConfirm });
+    assert.equal(result.outcome, outcome);
+    assert.equal(clock.timers(), 0, outcome);
+  }
+});

@@ -20,3 +20,6 @@
 | 2026-12-24 | Claude Code | Reviewed the new look on macOS by running a whole plan, with a cancelled partner and a later time |
 | 2026-12-24 | Grok Bot | Showed the name Trihold, chosen by Taste Studio, and fitted the partner pages on a phone, from `docs/tasks/agentic-web-trihold-name.md` |
 | 2026-12-24 | Grok Bot | Put a label beside each value on the partner pages on a phone and retook the planner pictures, from `docs/tasks/agentic-web-phone-labels-screenshots.md` |
+| 2026-12-25 | Claude Code | Public copy for any address, from `docs/tasks/agentic-web-public-copy.md` |
+| 2026-12-25 | Grok Bot | Cards and counter for plans with one or two services, from `docs/tasks/trihold-partial-plans.md` |
+| 2026-12-25 | Claude Code | Made the request box decide the plan, gave the assistant one action that only fills in a request, stopped a timer that outlived a plan, and wrote the README and the example, from `docs/tasks/agentic-web-request-decides.md` |

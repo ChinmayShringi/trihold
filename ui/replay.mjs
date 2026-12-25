@@ -46,6 +46,7 @@ const board = {
   live: false,
   liveNow: null, // plan time of the latest live event
   liveSince: 0, // when that event arrived, on the page's own clock
+  activeIds: PARTNERS.map((p) => p.id), // services in the current plan; start(ids) sets this
 
   load(id) {
     const scenario = scenarios.find((s) => s.id === id) ?? scenarios[0];
@@ -109,15 +110,46 @@ const board = {
     if (this.scenario) this.draw();
   },
 
+  // Start a plan with the given service ids (1, 2 or 3). Omitted ids means all three.
+  // Resets the board, marks cards the plan leaves out with not-needed, and sets
+  // data-count on .cards so the grid can match the number of visible cards.
+  start(ids) {
+    const all = PARTNERS.map((p) => p.id);
+    let active = all.slice();
+    if (Array.isArray(ids)) {
+      const picked = [];
+      for (const id of ids) {
+        if (all.includes(id) && !picked.includes(id)) picked.push(id);
+      }
+      if (picked.length > 0) active = picked;
+    }
+    this.pause();
+    this.live = true;
+    this.activeIds = active;
+    this.model = initialModel(active);
+    this.liveNow = null;
+    this.liveSince = 0;
+    const grid = document.querySelector(".cards");
+    if (grid) grid.setAttribute("data-count", String(active.length));
+    for (const p of PARTNERS) {
+      const card = cards.get(p.id);
+      if (!card) continue;
+      if (active.includes(p.id)) card.removeAttribute("not-needed");
+      else card.setAttribute("not-needed", "");
+    }
+    this.draw();
+    return active.slice();
+  },
+
   // Live mode: forget the replay and apply coordinator events as they arrive.
   applyEvent(event) {
     if (!this.live) {
       this.pause();
       this.live = true;
-      this.model = initialModel();
+      this.model = initialModel(this.activeIds);
     }
     if (event && event.partner && event.state === "pending" && this.model.partners[event.partner]?.state !== "pending") {
-      this.model = initialModel();
+      this.model = initialModel(this.activeIds);
     }
     this.model = applyEvent(this.model, event);
     if (typeof event?.at === "number") {
@@ -125,6 +157,18 @@ const board = {
       this.liveSince = performance.now();
     }
     this.draw();
+  },
+
+  // The model the counter reads: active services only, and never a card marked not-needed.
+  shownModel() {
+    const partners = {};
+    for (const [id, partner] of Object.entries(this.model.partners)) {
+      if (!this.activeIds.includes(id)) continue;
+      const card = cards.get(id);
+      if (card && card.hasAttribute("not-needed")) continue;
+      partners[id] = partner;
+    }
+    return { ...this.model, partners };
   },
 
   planNow() {
@@ -143,6 +187,8 @@ const board = {
     const now = this.planNow();
     for (const p of PARTNERS) {
       const card = cards.get(p.id);
+      if (!card) continue;
+      const partner = this.model.partners[p.id] ?? { state: "pending", heldAt: null, expiresAt: null };
       if (hasReplay && plan?.slots?.[p.id]) card.setAttribute("slot", plan.slots[p.id]);
       // From the second plan on, the replay shows the time of the plan before it as the
       // previous time. In live mode the page that sends events sets previous-slot itself.
@@ -151,9 +197,10 @@ const board = {
         if (earlier) card.setAttribute("previous-slot", earlier);
         else card.removeAttribute("previous-slot");
       }
-      card.update(this.model.partners[p.id], now);
+      card.update(partner, now);
     }
-    counter.update(this.model, statusText(this.model));
+    const shown = this.shownModel();
+    counter.update(shown, statusText(shown));
     $("#plan-label").textContent = this.live ? "Live events" : plan.label;
     $("#progress").textContent = this.live
       ? "Live"

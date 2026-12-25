@@ -3,6 +3,7 @@ import { coordinate } from "./index.mjs";
 // Runs seeded random plans in virtual time against partners that keep their own records.
 // Messages are slow, lost and out of order, and partners refuse, cancel, fail and expire.
 export const PLANS = 3000;
+export const TIMEOUT_MS = 80;
 export const IDS = ["clinic", "interpreter", "ride"];
 
 function seededRandom(seed) {
@@ -29,7 +30,12 @@ function virtualTime() {
   };
   return {
     after,
-    clock: { now: () => now, setTimeout: (run, ms) => after(ms, run), clearTimeout: (item) => (queue = queue.filter((q) => q !== item)) },
+    clock: {
+      now: () => now,
+      setTimeout: (run, ms) => Object.assign(after(ms, run), { timer: true }),
+      clearTimeout: (item) => (queue = queue.filter((q) => q !== item)),
+    },
+    longestTimer: () => Math.max(0, ...queue.filter((q) => q.timer).map((q) => q.at - now)),
     async runAll() {
       await flush();
       while (queue.length > 0) {
@@ -98,15 +104,19 @@ export async function runPlan(seed, onEvent = null) {
   const odds = { lost: pick(0.4, 0.15), cancel: pick(0.5, 0.3), refuse: pick(0.3, 0.2), fail: pick(0.3, 0.25) };
   const partners = IDS.map((id) => randomPartner(id, random, time, odds));
   let result = null;
+  let longestTimer = null; // when the plan ended
   coordinate(partners.map((p) => p.adapter), {
     clock: time.clock,
     planId: "plan-" + seed,
-    timeoutMs: 80,
+    timeoutMs: TIMEOUT_MS,
     retries: 1,
     expiryMarginMs: 10,
     onEvent,
     beforeConfirm: () => new Promise((resolve) => time.after(random() * 60, () => resolve(true))),
-  }).then((r) => (result = r));
+  }).then((r) => {
+    result = r;
+    longestTimer = time.longestTimer();
+  });
   await time.runAll();
-  return { result, booked: partners.filter((p) => p.record.state === "booked").map((p) => p.record.id) };
+  return { result, longestTimer, booked: partners.filter((p) => p.record.state === "booked").map((p) => p.record.id) };
 }

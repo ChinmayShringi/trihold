@@ -15,7 +15,8 @@ function holdMs() {
   return Number.isFinite(asked) && asked > 0 ? asked : 5 * 60 * 1000;
 }
 
-// One list of planner addresses this partner answers. Any site could frame this page.
+// One list of planner addresses this partner answers. Any site could frame this page. An address is
+// scheme, host and port: every page on a listed address gets an answer, whatever its folder.
 async function plannerOrigins() {
   const response = await fetch("./planners.json", { cache: "no-store" });
   const list = await response.json();

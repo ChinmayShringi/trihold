@@ -116,6 +116,7 @@ h1 { margin: 4px 0; }
   background: var(--surface, #fff);
 }
 .request-box label { grid-column: 1 / -1; }
+#request-problem { grid-column: 1 / -1; margin: 0; font-size: 14px; line-height: 1.4; color: #991B1B; }
 #request {
   box-sizing: border-box;
   width: 100%;
@@ -142,6 +143,9 @@ h1 { margin: 4px 0; }
 #approval th, #approval td { border: 0; border-bottom: 1px solid var(--line, #e4e4e7); padding: 5px 8px; text-align: left; vertical-align: top; }
 #approval th { font: 600 12px/1.2 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; }
 #approval td { overflow-wrap: anywhere; }
+/* An address breaks after a slash, never inside a word such as interpreter. Unlike
+   "anywhere", break-word keeps the longest piece as the column's minimum width. */
+#approval td:nth-child(2) { word-break: normal; overflow-wrap: break-word; }
 #approve { background: var(--ink); color: var(--surface, #fff); border-color: var(--ink); font-weight: 600; margin-right: 8px; }
 
 #result:empty { display: none; }
@@ -162,15 +166,25 @@ details.log summary, details.partner-pages summary { cursor: pointer; font-weigh
 details.log pre {
   box-sizing: border-box;
   max-width: 100%;
-  max-height: 240px;
+  max-height: 260px;
   margin: 6px 0 0;
   padding: 8px 10px;
-  overflow: auto;
-  white-space: pre;
-  font: 12px/1.4 var(--mono);
+  overflow-x: auto;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.45 var(--mono);
   background: var(--surface, #fff);
   border: 1px solid var(--line, #e4e4e7);
   border-radius: 6px;
+}
+
+/* On a laptop the partner pages sit side by side, one, two or three of them. */
+@media (min-width: 860px) {
+  #frames { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  /* Taller only here: on a phone the partner frame stays 260px, as its checks expect. */
+  #frames iframe { height: 300px; }
+  #approval td:nth-child(2), #approval th:nth-child(2) { min-width: 220px; }
 }
 
 @media (min-width: 860px) {
@@ -217,4 +231,14 @@ details.log pre {
   #approval table { margin-bottom: 8px; }
   #result, details.partner-pages, details.log { order: 3; }
   #assistant { order: 4; margin-top: 16px; }
+}
+
+/* Plans with one or two services. A card the request leaves out is marked not-needed.
+   The default three-service request has no not-needed card, and either no data-count or
+   data-count="3", so its three-column grid from ui/styles.css is unchanged. */
+booking-card[not-needed] { display: none; }
+
+@media (min-width: 860px) {
+  .cards[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cards[data-count="1"] { grid-template-columns: minmax(0, 420px); }
 }
