@@ -23,7 +23,7 @@ const cardStyle = `
     background: var(--paper, #fffdf7);
     color: var(--ink, #1d1b17);
     border: 2px solid var(--ink, #1d1b17);
-    border-radius: 10px;
+    border-radius: 8px;
     overflow: hidden;
     transition: background-color 200ms ease;
   }
@@ -33,7 +33,7 @@ const cardStyle = `
     align-items: center;
     justify-content: center;
     gap: 6px;
-    border-right: 2px dashed var(--ink, #1d1b17);
+    border-right: 1px solid var(--line, #e4e4e7);
     background: var(--stub, #efe9da);
     font: 600 11px/1 var(--mono, ui-monospace, monospace);
     letter-spacing: 0.08em;
@@ -45,7 +45,7 @@ const cardStyle = `
   .body { padding: 12px 14px 14px 16px; display: flex; flex-direction: column; gap: 4px; }
   .kind { margin: 0; font: 600 12px/1.2 var(--mono, ui-monospace, monospace); letter-spacing: 0.1em; text-transform: uppercase; }
   .kind-text { opacity: 0.75; }
-  h3 { margin: 0; font: 600 20px/1.15 var(--serif, Georgia, serif); }
+  h3 { margin: 0; font: 600 20px/1.15 var(--serif, Inter, system-ui, sans-serif); letter-spacing: -0.01em; }
   .slot { margin: 0; font: 500 15px/1.3 var(--sans, system-ui, sans-serif); }
   .state {
     margin-top: auto;
@@ -90,12 +90,14 @@ const cardStyle = `
   .kind.changed { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   .previous {
     flex: none;
+    color: var(--ink-2, #52525b);
+    font-variant-numeric: tabular-nums;
     font-weight: 500;
     letter-spacing: 0;
     text-transform: none;
     white-space: nowrap;
   }
-  .previous del { text-decoration-thickness: 1.5px; }
+  .previous del { text-decoration-thickness: 1.5px; text-decoration-color: var(--edge, #71717a); }
   .vh {
     position: absolute; width: 1px; height: 1px; overflow: hidden;
     clip: rect(0 0 0 0); white-space: nowrap;
@@ -204,11 +206,10 @@ const counterStyle = `
   .counter {
     display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px;
     padding: 14px 18px;
-    border: 3px solid var(--ink, #1d1b17);
-    border-radius: 6px;
+    border: 1px solid var(--line, #e4e4e7);
+    border-radius: 8px;
     background: var(--paper, #fffdf7);
     color: var(--ink, #1d1b17);
-    box-shadow: 4px 4px 0 var(--ink, #1d1b17);
   }
   .tally { display: flex; gap: 18px; }
   .num { display: flex; align-items: baseline; gap: 6px; }
@@ -220,7 +221,7 @@ const counterStyle = `
   }
   .status { flex-basis: 100%; margin: 0; font: 400 15px/1.4 var(--sans, system-ui, sans-serif); }
   @media (max-width: 859px) {
-    .counter { padding: 8px 12px; gap: 6px 12px; box-shadow: 3px 3px 0 var(--ink, #1d1b17); }
+    .counter { padding: 8px 12px; gap: 6px 12px; }
     .num b { font-size: 26px; }
   }
 `;

@@ -94,7 +94,56 @@ body > dialog button { margin-right: 8px; }
   .assistant-review dd { margin-bottom: 8px; }
 }
 
-body { font-family: system-ui, sans-serif; margin: 24px; color: #1f2328; }
-table { border-collapse: collapse; }
-th, td { border: 1px solid #d0d7de; padding: 4px 8px; text-align: left; }
-#approval { border: 2px solid #2563eb; padding: 12px; margin: 12px 0; }
+/* Partner page. Same minimalist tokens as ui/ and the planner: #fafafa canvas, white
+   cards with hairline edges, sans text and monospace figures. */
+:root {
+  --canvas: #fafafa;
+  --surface: #ffffff;
+  --fill: #f4f4f5;
+  --line: #e4e4e7;
+  --edge: #71717a;
+  --ink: #09090b;
+  --ink-2: #52525b;
+  --sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+body { margin: 0; background: var(--canvas); color: var(--ink); font: 16px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+main { max-width: 960px; margin: 0 auto; padding: 28px 20px 40px; }
+h1 { margin: 0 0 8px; font: 600 clamp(26px, 4vw, 36px)/1.1 var(--sans); letter-spacing: -0.025em; }
+main > p { color: var(--ink-2); }
+h2 { font: 600 18px/1.2 var(--sans); letter-spacing: -0.01em; }
+table {
+  width: 100%;
+  margin-top: 16px;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+th, td { border: 0; border-bottom: 1px solid var(--line); padding: 8px 12px; text-align: left; vertical-align: top; }
+th { font: 600 12px/1.2 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); background: var(--fill); }
+td { font-variant-numeric: tabular-nums; }
+tbody tr:last-child td { border-bottom: 0; }
+td button {
+  font: 500 14px/1 var(--sans);
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 8px 12px;
+  min-height: 36px;
+  cursor: pointer;
+}
+td button:hover { background: var(--fill); }
+:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+#approval { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 12px; margin: 12px 0; }
+.assistant { margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--line); }
+.assistant p { color: var(--ink-2); }
+
+@media (max-width: 600px) {
+  main { padding: 20px 20px 32px; }
+  th, td { padding: 6px 8px; overflow-wrap: anywhere; }
+  td button { padding: 8px; }
+}

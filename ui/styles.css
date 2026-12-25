@@ -1,72 +1,95 @@
 :root {
-  --paper: #fffdf7;
-  --ink: #1d1b17;
-  --desk: #e7e0cf;
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --canvas: #fafafa;
+  --surface: #ffffff;
+  --fill: #f4f4f5;
+  --line: #e4e4e7;
+  --edge: #71717a;
+  --ink: #09090b;
+  --ink-2: #52525b;
+  --focus: #2563eb;
+  --sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Read by the booking cards and the counter inside their shadow roots
+     (ui/components.mjs). Each state keeps its own border style, mark and word;
+     only the colours change. */
+  --paper: #ffffff;
+  --desk: #fafafa;
+  --serif: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --stub: #f4f4f5;
+  --held-bg: #fffbeb;
+  --held-stub: #fef3c7;
+  --ok-bg: #f0fdf4;
+  --ok-stub: #dcfce7;
+  --off-bg: #f4f4f5;
+  --off-stub: #e4e4e7;
+  --unk-bg: #fff7ed;
+  --unk-bg2: #ffedd5;
+  --unk-stub: #fed7aa;
 }
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  background:
-    linear-gradient(var(--desk), var(--desk)),
-    var(--desk);
+  background: var(--canvas);
   color: var(--ink);
   font: 16px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
 }
 .skip {
   position: absolute; left: 8px; top: -60px; padding: 8px 12px;
-  background: var(--ink); color: var(--paper); z-index: 2;
+  background: var(--ink); color: var(--surface); border-radius: 6px; z-index: 2;
 }
 .skip:focus { top: 8px; }
 .top, main { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
 .top { padding-top: 28px; }
 .eyebrow {
-  margin: 0; font: 700 13px/1 var(--mono); letter-spacing: 0.18em; text-transform: uppercase;
+  margin: 0; font: 600 12px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2);
 }
-h1 { margin: 8px 0 8px; font: 600 clamp(28px, 4.5vw, 44px)/1.08 var(--serif); max-width: 18ch; }
-.lede { margin: 0; max-width: 62ch; }
+h1 { margin: 8px 0 8px; font: 600 clamp(28px, 4.5vw, 44px)/1.08 var(--sans); letter-spacing: -0.025em; max-width: 18ch; }
+.lede { margin: 0; max-width: 62ch; color: var(--ink-2); }
 main { display: grid; gap: 20px; padding-top: 22px; padding-bottom: 40px; }
-h2 { margin: 0 0 8px; font: 600 18px/1.2 var(--serif); }
+h2 { margin: 0 0 8px; font: 600 18px/1.2 var(--sans); letter-spacing: -0.01em; }
 .controls {
   padding: 14px 16px;
-  border: 2px solid var(--ink);
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: var(--paper);
+  background: var(--surface);
 }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 label { font-weight: 600; }
 select, button {
-  font: 600 15px/1 var(--sans);
+  font: 500 15px/1 var(--sans);
   color: var(--ink);
-  background: var(--paper);
-  border: 2px solid var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--edge);
   border-radius: 6px;
   padding: 10px 14px;
   min-height: 44px;
 }
-button { cursor: pointer; box-shadow: 2px 2px 0 var(--ink); }
-button:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
-#play { background: var(--ink); color: var(--paper); }
-:focus-visible { outline: 3px solid #0b57d0; outline-offset: 3px; }
-.hint, .meta { margin: 8px 0 0; font-size: 14px; }
-.meta { font-family: var(--mono); }
+button { cursor: pointer; }
+button:hover { background: var(--fill); }
+#play { background: var(--ink); color: var(--surface); border-color: var(--ink); font-weight: 600; }
+#play:hover { background: #27272a; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.hint, .meta { margin: 8px 0 0; font-size: 14px; color: var(--ink-2); }
+.meta { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .cards { display: grid; gap: 16px; grid-template-columns: 1fr; }
 .cards:focus { outline: none; }
 @media (min-width: 860px) {
   .cards { grid-template-columns: repeat(3, 1fr); }
 }
 .legend {
-  padding: 14px 16px;
-  border-top: 2px solid var(--ink);
+  padding: 14px 0 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
 }
+.legend h2 { color: var(--ink); }
 .legend ul { margin: 0; padding-left: 20px; }
-.fine { font-size: 13px; opacity: 0.8; }
+.legend b { color: var(--ink); }
+.fine { font-size: 13px; color: var(--ink-2); }
 code { font-family: var(--mono); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
-  button:active { transform: none; }
 }
 
 /* Phone: the cards and the counter come first, so the result is on the first screen. */
