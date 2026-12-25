@@ -1,7 +1,7 @@
 // Plain web components for the booking cards and the counter. They draw whatever model
 // ui/model.mjs produces from coordinator events. Each state has its own mark (shape and
 // symbol), border style and text label, so colour is never the only signal.
-import { lookOf, labelOf, noteOf, remainingMs, formatCountdown, counterText, counts } from "./model.mjs";
+import { lookOf, labelOf, noteOf, remainingMs, formatCountdown, counts } from "./model.mjs";
 
 const MARKS = {
   free: '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.5"/>',
@@ -16,6 +16,8 @@ const cardStyle = `
   .ticket {
     position: relative;
     display: grid;
+    box-sizing: border-box;
+    height: 100%;
     grid-template-columns: 76px 1fr;
     min-height: 150px;
     background: var(--paper, #fffdf7);
@@ -164,9 +166,9 @@ const counterStyle = `
   .num { display: flex; align-items: baseline; gap: 6px; }
   .num b { font: 700 34px/1 var(--mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; }
   .num span { font: 600 15px/1 var(--sans, system-ui, sans-serif); }
-  .text {
+  .held:not([hidden]) {
     font: 700 16px/1.2 var(--mono, ui-monospace, monospace);
-    border: 2px solid currentColor; border-radius: 4px; padding: 4px 8px;
+    border: 2px dashed currentColor; border-radius: 4px; padding: 4px 8px;
   }
   .status { flex-basis: 100%; margin: 0; font: 400 15px/1.4 var(--sans, system-ui, sans-serif); }
   @media (max-width: 859px) {
@@ -184,19 +186,16 @@ class BookingCounter extends HTMLElement {
       '<div class="counter"><div class="tally">' +
       '<div class="num"><b class="booked">0</b><span>booked</span></div>' +
       '<div class="num"><b class="stranded">0</b><span>stranded</span></div></div>' +
-      '<span class="text"></span><p class="status"></p></div>';
-  }
-
-  connectedCallback() {
-    if (!this.shadowRoot.querySelector(".text").textContent) this.shadowRoot.querySelector(".text").textContent = "0 booked, 0 stranded";
+      '<span class="held" hidden></span><p class="status"></p></div>';
   }
 
   update(model, status) {
-    const { booked, stranded } = counts(model);
+    const { booked, held, stranded } = counts(model);
     const $ = (s) => this.shadowRoot.querySelector(s);
     $(".booked").textContent = String(booked);
     $(".stranded").textContent = String(stranded);
-    $(".text").textContent = counterText(model);
+    $(".held").hidden = held === 0;
+    $(".held").textContent = held + " on hold";
     $(".status").textContent = status ?? "";
   }
 }

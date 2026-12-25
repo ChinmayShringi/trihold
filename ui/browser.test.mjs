@@ -106,7 +106,10 @@ class Page {
   }
 
   counter() {
-    return this.eval(() => document.querySelector("booking-counter").shadowRoot.querySelector(".text").textContent);
+    return this.eval(() => {
+      const $ = (s) => document.querySelector("booking-counter").shadowRoot.querySelector(s);
+      return $(".booked").textContent + " booked, " + $(".stranded").textContent + " stranded" + ($(".held").hidden ? "" : ", " + $(".held").textContent);
+    });
   }
 }
 
@@ -254,12 +257,15 @@ test("live mode: events pushed through applyEvent drive the cards", async () => 
   await page.open();
   await page.eval(() => {
     const b = window.bookingBoard;
-    b.applyEvent({ at: 100, partner: "clinic", event: "held", state: "held", detail: "c" }, { clinic: 5100 });
+    b.applyEvent({ at: 100, partner: "clinic", event: "held", state: "held", detail: "c", expiresAt: 5100 });
     b.applyEvent({ at: 100, partner: null, event: "all_held" });
   });
   const cards = await page.cards();
   assert.equal(cards[0].label, "Held");
   assert.equal(cards[0].count, "0:05 left");
   assert.equal(cards[1].label, "Free");
+  assert.equal(await page.counter(), "0 booked, 0 stranded, 1 on hold");
+  await new Promise((resolve) => setTimeout(resolve, 1300));
+  assert.equal((await page.cards())[0].count, "0:04 left", "the countdown runs between events");
   assert.deepEqual(page.errors, []);
 });

@@ -4,7 +4,6 @@ import {
   initialModel,
   applyEvent,
   counts,
-  counterText,
   lookOf,
   labelOf,
   remainingMs,
@@ -14,7 +13,7 @@ import { scenarios } from "./sample-events.mjs";
 
 function replay(plan, upTo = plan.events.length) {
   let m = initialModel();
-  for (const e of plan.events.slice(0, upTo)) m = applyEvent(m, e, plan.expiresAt);
+  for (const e of plan.events.slice(0, upTo)) m = applyEvent(m, e);
   return m;
 }
 
@@ -24,7 +23,7 @@ const unknown = scenarios.find((s) => s.id === "unknown");
 test("cards start free", () => {
   const m = initialModel();
   for (const p of Object.values(m.partners)) assert.equal(lookOf(p.state), "free");
-  assert.equal(counterText(m), "0 booked, 0 stranded");
+  assert.deepEqual(counts(m), { booked: 0, held: 0, stranded: 0 });
 });
 
 test("every coordinator partner state maps to one of the five looks, with its own label", () => {
@@ -43,14 +42,14 @@ test("demo: three held with a countdown, interpreter cancels, others release, 0 
   for (const p of Object.values(held.partners)) assert.equal(p.state, "held");
   assert.equal(remainingMs(held.partners.clinic, 0), 10000);
   assert.equal(formatCountdown(remainingMs(held.partners.clinic, 1500)), "0:09");
-  assert.deepEqual(counts(held), { booked: 0, stranded: 3 });
+  assert.deepEqual(counts(held), { booked: 0, held: 3, stranded: 0 });
 
   const end = replay(plan);
   assert.equal(end.partners.interpreter.state, "cancelled");
   assert.equal(end.partners.clinic.state, "released");
   assert.equal(end.partners.ride.state, "released");
-  assert.equal(counterText(end), plan.result.booked + " booked, " + plan.result.stranded + " stranded");
-  assert.equal(counterText(end), "0 booked, 0 stranded");
+  assert.deepEqual(counts(end), { booked: plan.result.booked, held: 0, stranded: plan.result.stranded });
+  assert.deepEqual(counts(end), { booked: 0, held: 0, stranded: 0 });
 });
 
 test("a released event for one hold does not release the card while its state is still held", () => {
@@ -65,7 +64,7 @@ test("demo: a later time is found and all three are confirmed", () => {
   const plan = demo.plans[1];
   const end = replay(plan);
   for (const p of Object.values(end.partners)) assert.equal(p.state, "confirmed");
-  assert.equal(counterText(end), "3 booked, 0 stranded");
+  assert.deepEqual(counts(end), { booked: 3, held: 0, stranded: 0 });
   assert.equal(plan.result.outcome, "confirmed");
 });
 
@@ -73,7 +72,7 @@ test("an unanswered confirm shows unknown and counts as stranded", () => {
   const end = replay(unknown.plans[0]);
   assert.equal(end.partners.interpreter.state, "unknown");
   assert.equal(lookOf(end.partners.interpreter.state), "unknown");
-  assert.deepEqual(counts(end), { booked: unknown.plans[0].result.booked, stranded: unknown.plans[0].result.stranded });
+  assert.deepEqual(counts(end), { booked: unknown.plans[0].result.booked, held: 0, stranded: unknown.plans[0].result.stranded });
 });
 
 test("held without a known expiry shows no countdown", () => {

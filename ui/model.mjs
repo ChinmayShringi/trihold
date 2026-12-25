@@ -1,7 +1,7 @@
 // Pure state for the booking cards and the counter. No DOM here, so it runs in node tests.
 //
 // Input events are exactly what coordinator's onEvent passes:
-//   { at, partner, event, state?, detail? }
+//   { at, partner, event, state?, detail?, expiresAt? }
 // partner is null for plan-level events (all_held, approved, stop). Partner events carry
 // the partner's current state. The card follows that state, not the event name, because
 // some events (for example "released" for one hold) arrive while the state is still held.
@@ -74,9 +74,9 @@ function stopText(reason) {
   return "Stopped: " + reason + ".";
 }
 
-// Returns a new model. expiresAt maps partner id to the end of its hold, on the same
-// clock as event.at. It is optional: without it a held card shows no countdown.
-export function applyEvent(model, event, expiresAt = null) {
+// Returns a new model. A held event may carry expiresAt, the end of the hold on the same
+// clock as event.at. Without it the held card shows no countdown.
+export function applyEvent(model, event) {
   if (!event || typeof event !== "object" || typeof event.event !== "string") return model;
   const next = {
     ...model,
@@ -96,8 +96,7 @@ export function applyEvent(model, event, expiresAt = null) {
   if (!p || typeof event.state !== "string") return next;
   if (event.state === "held" && p.state !== "held") {
     p.heldAt = typeof event.at === "number" ? event.at : null;
-    const end = expiresAt ? expiresAt[event.partner] : undefined;
-    p.expiresAt = typeof end === "number" ? end : null;
+    p.expiresAt = typeof event.expiresAt === "number" ? event.expiresAt : null;
   }
   if (event.state === "pending") {
     p.heldAt = null;
@@ -108,19 +107,15 @@ export function applyEvent(model, event, expiresAt = null) {
   return next;
 }
 
-// Same rule as the coordinator's result: booked counts confirmed partners, stranded
-// counts partners still held or unknown.
+// A held partner is waiting, not stranded: the coordinator never ends a plan with a partner
+// still held. A partner is stranded when nobody can say whether it is booked.
 export function counts(model) {
   const ps = Object.values(model.partners);
   return {
     booked: ps.filter((p) => p.state === "confirmed").length,
-    stranded: ps.filter((p) => p.state === "held" || p.state === "unknown").length,
+    held: ps.filter((p) => p.state === "held").length,
+    stranded: ps.filter((p) => p.state === "unknown").length,
   };
-}
-
-export function counterText(model) {
-  const { booked, stranded } = counts(model);
-  return booked + " booked, " + stranded + " stranded";
 }
 
 export function statusText(model) {

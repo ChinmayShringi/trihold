@@ -9,6 +9,7 @@ const SPEED = 2; // replay milliseconds per plan millisecond
 const GAP_MS = 2500; // pause between the two plans of the demo, in replay milliseconds
 const TAIL_MS = 1500;
 const LEAD_MS = 1200;
+const COUNTDOWN_MS = 250; // how often a live countdown is redrawn
 
 const $ = (s) => document.querySelector(s);
 const cards = new Map(PARTNERS.map((p) => [p.id, document.querySelector('booking-card[partner="' + p.id + '"]')]));
@@ -43,7 +44,8 @@ const board = {
   planIndex: 0,
   model: initialModel(),
   live: false,
-  liveStart: null,
+  liveNow: null, // plan time of the latest live event
+  liveSince: 0, // when that event arrived, on the page's own clock
 
   load(id) {
     const scenario = scenarios.find((s) => s.id === id) ?? scenarios[0];
@@ -70,7 +72,7 @@ const board = {
         this.model = initialModel();
         this.planIndex = step.planIndex;
       } else {
-        this.model = applyEvent(this.model, step.event, this.scenario.plans[step.planIndex].expiresAt);
+        this.model = applyEvent(this.model, step.event);
       }
       this.applied += 1;
     }
@@ -108,23 +110,25 @@ const board = {
   },
 
   // Live mode: forget the replay and apply coordinator events as they arrive.
-  applyEvent(event, expiresAt = null) {
+  applyEvent(event) {
     if (!this.live) {
       this.pause();
       this.live = true;
       this.model = initialModel();
-      this.liveStart = typeof event?.at === "number" ? event.at : null;
     }
     if (event && event.partner && event.state === "pending" && this.model.partners[event.partner]?.state !== "pending") {
       this.model = initialModel();
     }
-    this.model = applyEvent(this.model, event, expiresAt);
-    this.liveNow = typeof event?.at === "number" ? event.at : this.liveNow;
+    this.model = applyEvent(this.model, event);
+    if (typeof event?.at === "number") {
+      this.liveNow = event.at;
+      this.liveSince = performance.now();
+    }
     this.draw();
   },
 
   planNow() {
-    if (this.live) return this.liveNow ?? null;
+    if (this.live) return this.liveNow === null ? null : this.liveNow + performance.now() - this.liveSince;
     // Replay time back to plan time within the current plan.
     let start = LEAD_MS;
     for (const step of this.steps) {
@@ -156,6 +160,7 @@ const board = {
 };
 
 window.bookingBoard = board;
+setInterval(() => board.live && board.draw(), COUNTDOWN_MS);
 
 $("#play").addEventListener("click", () => (board.playing ? board.pause() : board.play()));
 $("#step").addEventListener("click", () => board.step());

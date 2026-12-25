@@ -625,3 +625,47 @@ test("a cancel during an unanswered confirm does not ask again and ends unknown"
   assert.deepEqual(r.unknownIds, ["clinic"]);
   assert.equal(count(clinic, "confirm"), 1);
 });
+
+test("a hold that has already expired when it arrives is announced as expired", async () => {
+  const clock = fakeClock();
+  const events = [];
+  const clinic = custom("clinic", {
+    hold: (call) => clock.setTimeout(() => call.reply({ status: "held", holdId: "c", expiresAt: 5 }), 10),
+  });
+  const pending = coordinate([clinic, custom("ride")], { clock, onEvent: (e) => events.push(e) });
+  await clock.advance(20);
+  const r = await pending;
+  assert.equal(states(r).clinic, "expired");
+  const last = events.filter((e) => e.partner === "clinic").at(-1);
+  assert.deepEqual([last.event, last.state], ["expired", "expired"]);
+});
+
+test("the held event says when the hold ends, if the partner said so", async () => {
+  const clock = fakeClock();
+  const events = [];
+  const clinic = custom("clinic", { hold: (c) => c.reply({ status: "held", holdId: "c", expiresAt: 5000 }) });
+  const ride = custom("ride", { hold: (c) => c.reply({ status: "held", holdId: "r" }) });
+  await coordinate([clinic, ride], { clock, onEvent: (e) => events.push(e) });
+  const held = events.filter((e) => e.event === "held");
+  assert.equal(held[0].expiresAt, 5000);
+  assert.equal("expiresAt" in held[1], false);
+});
+
+for (const expiresAt of ["soon", NaN, Infinity, {}, 1e15]) {
+  test(`an expiry of ${JSON.stringify(expiresAt)} (${typeof expiresAt}) never makes the timer spin`, async () => {
+    const clock = fakeClock();
+    const delays = [];
+    const counting = { ...clock, setTimeout: (fn, ms) => (delays.push(ms), clock.setTimeout(fn, ms)) };
+    const clinic = custom("clinic", { hold: (c) => c.reply({ status: "held", holdId: "c", expiresAt }) });
+    let approve;
+    const pending = coordinate([clinic, custom("ride")], {
+      clock: counting,
+      beforeConfirm: () => new Promise((resolve) => (approve = resolve)),
+    });
+    await flush();
+    const longestTimer = 2 ** 31 - 1; // a longer browser timer fires at once
+    assert.ok(delays.every((ms) => ms > 0 && ms <= longestTimer), `delays ${delays}`);
+    approve(true);
+    assert.equal((await pending).outcome, "confirmed");
+  });
+}

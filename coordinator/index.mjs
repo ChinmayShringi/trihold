@@ -16,6 +16,7 @@
 // Replies:
 //   hold:    { status: "held", holdId, expiresAt? } | { status: "refused" }
 //            A held partner may later reply { status: "refused" } to cancel.
+//            expiresAt is a number on the same clock as options.clock. Anything else is ignored.
 //   confirm: { status: "confirmed" } | { status: "failed" }   (failed means not booked)
 //   release: { status: "released" }   (never for a booking that was already confirmed)
 // A partner's holds must expire by themselves. If every reply to a hold is lost, its id is
@@ -29,7 +30,8 @@
 //   beforeConfirm   async (plan) => boolean; user approval before the first confirm.
 //                   Only true approves. Anything else declines. Omitted means approved.
 //   expiryMarginMs  do not confirm a hold that expires within this margin
-//   onEvent         (event) => void, called for every event as it happens
+//   onEvent         (event) => void, called for every event as it happens:
+//                   { at, partner, event, state?, detail?, expiresAt? }. Only "held" has expiresAt.
 //
 // Partner states: pending, held, refused, cancelled, silent, expired, confirmed,
 // released, unknown.
@@ -39,6 +41,9 @@
 //   declined   beforeConfirm did not return true; holds released
 //   unknown    something is booked but not all, a confirm did not clearly succeed, or a
 //              hold could not be released
+
+/** Browsers fire a timer with a longer delay at once. */
+const LONGEST_TIMER_MS = 2 ** 31 - 1;
 
 const realClock = {
   now: () => Date.now(),
@@ -101,6 +106,7 @@ export function coordinate(partners, options = {}) {
     const e = { at: clock.now(), partner: part ? part.id : null, event };
     if (part) e.state = part.state;
     if (detail !== undefined) e.detail = detail;
+    if (event === "held" && part.expiresAt != null) e.expiresAt = part.expiresAt;
     events.push(e);
     if (onEvent) {
       try {
@@ -257,11 +263,12 @@ export function coordinate(partners, options = {}) {
         part.holdAnswered = true;
         part.state = "held";
         part.holdId = id;
-        part.expiresAt = reply.expiresAt ?? null;
+        part.expiresAt = Number.isFinite(reply.expiresAt) ? reply.expiresAt : null;
         part.holds.set(id, "held");
         emit(part, "held", id);
         if (expiring(part) && phase === "holding") {
           part.state = "expired";
+          emit(part, "expired");
           stop(part.id + " hold expired");
         } else if (phase === "holding" && parts.every((p) => p.state === "held")) {
           queueMicrotask(() => approve());
@@ -471,7 +478,7 @@ export function coordinate(partners, options = {}) {
         return;
       }
       watchExpiry();
-    }, Math.max(0, next - clock.now()));
+    }, Math.min(LONGEST_TIMER_MS, Math.max(0, next - clock.now())));
   }
 
   for (const part of parts) {
