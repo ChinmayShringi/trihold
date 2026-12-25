@@ -19,3 +19,4 @@
 | 2026-12-24 | Grok Bot | New look for the cards, the planner and the partner pages, from `docs/tasks/agentic-web-minimalist-ui.md` |
 | 2026-12-24 | Claude Code | Reviewed the new look on macOS by running a whole plan, with a cancelled partner and a later time |
 | 2026-12-24 | Grok Bot | Showed the name Trihold, chosen by Taste Studio, and fitted the partner pages on a phone, from `docs/tasks/agentic-web-trihold-name.md` |
+| 2026-12-24 | Grok Bot | Put a label beside each value on the partner pages on a phone and retook the planner pictures, from `docs/tasks/agentic-web-phone-labels-screenshots.md` |
