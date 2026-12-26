@@ -12,13 +12,15 @@ Nothing is booked for real.
 
 ## Try it
 
-It needs [Node](https://nodejs.org) 22 or newer and nothing else.
+Open <https://chinmayshringi.github.io/trihold/>. It needs no account and no key.
+
+Or run it on your own computer. It needs [Node](https://nodejs.org) 22 or newer and nothing else:
 
 ```sh
 node sites/serve.mjs paths
 ```
 
-Open <http://127.0.0.1:8100/planner/>.
+Then open <http://127.0.0.1:8100/planner/>.
 
 1. Press **Plan**. A card shows which sites Trihold wants to contact, their addresses and why.
    Nothing has been sent yet.
