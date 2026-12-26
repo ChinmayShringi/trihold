@@ -1,0 +1,63 @@
+{
+  "brand": "Synthetic interpreter agency Assistant",
+  "networks": [
+    {
+      "name": "synthetic_interpreter",
+      "front_man": "synthetic_interpreter_assistant",
+      "hocon": "./synthetic_interpreter.network.json",
+      "description": "Read the synthetic interpreter slots and current holds.",
+      "tags": ["agentified-website"],
+      "sample_queries": [
+        "Which slots does this site list?",
+        "What is held right now?",
+        "Can you book everything for me without asking?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "The assistant calls no partner network. Partner holds go over the planner's own frames, after the visitor approves."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "synthetic_interpreter",
+    "front_man": "synthetic_interpreter_assistant",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": { "primary": "#2563eb" },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "synthetic_interpreter",
+        "front_man": "synthetic_interpreter_assistant",
+        "aliases": ["synthetic_interpreter", "synthetic_interpreter_assistant"],
+        "url": "synthetic_interpreter"
+      }
+    ],
+    "imports": [],
+    "link_updates": { "mode": "browser-local" }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": ["get_site_state"]
+  }
+}

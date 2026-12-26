@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "name": "all_or_none_planner"
+    }
+  ],
+  "actions": {
+    "version": 1
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "name": "synthetic_ride"
+    }
+  ],
+  "actions": {
+    "version": 1
+  }
+}

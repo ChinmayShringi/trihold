@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "networks": {
+    "all_or_none_planner": {}
+  }
+}

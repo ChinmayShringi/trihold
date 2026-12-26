@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "all_or_none_planner",
+      "front_man": "all_or_none_planner_assistant",
+      "aliases": [
+        "all_or_none_planner",
+        "all_or_none_planner_assistant"
+      ],
+      "url": "all_or_none_planner"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}
